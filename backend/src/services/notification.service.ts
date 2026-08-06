@@ -1,0 +1,138 @@
+import { query } from '../config/database';
+import { PaginationParams } from '../utils/pagination';
+
+// Lazy import to avoid circular dependency with socket server
+let _getIO: (() => import('socket.io').Server) | null = null;
+
+function getIO() {
+  if (!_getIO) {
+    _getIO = require('./chat.service').getIO;
+  }
+  return _getIO!();
+}
+
+export type NotificationType = 'rave_received' | 'comment_on_job' | 'message_received';
+
+interface CreateNotificationParams {
+  userId: string;
+  type: NotificationType;
+  title: string;
+  body?: string;
+  data?: Record<string, any>;
+}
+
+export class NotificationService {
+  /**
+   * Create a notification and push it via WebSocket in real-time.
+   */
+  async create(params: CreateNotificationParams) {
+    const { userId, type, title, body, data } = params;
+
+    const result = await query(
+      `INSERT INTO notifications (user_id, type, title, body, data)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [userId, type, title, body || null, JSON.stringify(data || {})]
+    );
+
+    const notification = result.rows[0];
+
+    // Push real-time notification via Socket.io
+    try {
+      const io = getIO();
+      io.to(`user:${userId}`).emit('notification', notification);
+    } catch {
+      // Socket not initialized (e.g., during tests) — skip
+    }
+
+    return notification;
+  }
+
+  /**
+   * Get notifications for a user with pagination.
+   */
+  async getUserNotifications(userId: string, pagination: PaginationParams) {
+    const countResult = await query(
+      `SELECT COUNT(*) FROM notifications WHERE user_id = $1`,
+      [userId]
+    );
+
+    const result = await query(
+      `SELECT * FROM notifications
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT $2 OFFSET $3`,
+      [userId, pagination.limit, pagination.offset]
+    );
+
+    return {
+      data: result.rows,
+      total: parseInt(countResult.rows[0].count, 10),
+    };
+  }
+
+  /**
+   * Get unread notification count.
+   */
+  async getUnreadCount(userId: string): Promise<number> {
+    const result = await query(
+      `SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND read_at IS NULL`,
+      [userId]
+    );
+    return parseInt(result.rows[0].count, 10);
+  }
+
+  /**
+   * Mark a single notification as read.
+   */
+  async markAsRead(notificationId: string, userId: string) {
+    const result = await query(
+      `UPDATE notifications SET read_at = NOW()
+       WHERE id = $1 AND user_id = $2 AND read_at IS NULL
+       RETURNING id`,
+      [notificationId, userId]
+    );
+    return result.rowCount! > 0;
+  }
+
+  /**
+   * Mark all notifications as read for a user.
+   */
+  async markAllAsRead(userId: string) {
+    await query(
+      `UPDATE notifications SET read_at = NOW() WHERE user_id = $1 AND read_at IS NULL`,
+      [userId]
+    );
+    return { success: true };
+  }
+
+  // --- Convenience methods for specific notification types ---
+
+  /**
+   * Notify a user they received a Rave.
+   */
+  async notifyRaveReceived(receiverId: string, giverName: string, giverId: string) {
+    return this.create({
+      userId: receiverId,
+      type: 'rave_received',
+      title: 'New Rave!',
+      body: `${giverName} gave you a Rave.`,
+      data: { fromUserId: giverId },
+    });
+  }
+
+  /**
+   * Notify a job poster that someone commented on their posting.
+   */
+  async notifyCommentOnJob(posterId: string, commenterName: string, commenterId: string, jobId: string, jobTitle: string) {
+    return this.create({
+      userId: posterId,
+      type: 'comment_on_job',
+      title: 'New pitch on your job',
+      body: `${commenterName} pitched on "${jobTitle}".`,
+      data: { fromUserId: commenterId, jobId },
+    });
+  }
+}
+
+export const notificationService = new NotificationService();

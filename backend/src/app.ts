@@ -1,0 +1,57 @@
+import express from 'express';
+import path from 'path';
+import cors from 'cors';
+import helmet from 'helmet';
+import routes from './routes';
+import demoRoutes from './demo/routes';
+import { errorHandler, globalRateLimiter } from './middleware';
+
+const app = express();
+const isDemoMode = process.env.DEMO_MODE === 'true';
+
+if (isDemoMode) {
+  console.log('*** DEMO MODE ENABLED - Using in-memory mock data ***');
+}
+
+// Security middleware
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
+app.use(cors({
+  origin: process.env.CORS_ORIGIN || '*',
+  credentials: true,
+}));
+
+// Body parsing
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true }));
+
+// Static file serving for uploads
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+
+// Global rate limiter
+app.use(globalRateLimiter);
+
+// Health check
+app.get('/health', (_req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString(), demo_mode: isDemoMode });
+});
+
+// API routes - demo mode uses in-memory data, production uses real DB
+if (isDemoMode) {
+  app.use('/api/v1', demoRoutes);
+} else {
+  app.use('/api/v1', routes);
+}
+
+// 404 handler
+app.use((_req, res) => {
+  res.status(404).json({
+    error: { code: 'NOT_FOUND', message: 'Route not found' },
+  });
+});
+
+// Error handler
+app.use(errorHandler);
+
+export default app;

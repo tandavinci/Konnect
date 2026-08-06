@@ -1,0 +1,242 @@
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
+import { query } from '../config/database';
+import { config } from '../config';
+import { AppError } from '../middleware/errorHandler';
+import { AuthPayload } from '../middleware/auth';
+
+const SALT_ROUNDS = 10;
+
+export class AuthService {
+  /**
+   * Register a new user account.
+   */
+  async register(data: { email: string; password: string; full_name: string }) {
+    // Check if user already exists
+    const existing = await query(`SELECT id FROM users WHERE email = $1`, [data.email]);
+    if (existing.rows.length > 0) {
+      throw new AppError(409, 'An account with this email already exists', 'EMAIL_EXISTS');
+    }
+
+    // Hash password
+    const passwordHash = await bcrypt.hash(data.password, SALT_ROUNDS);
+
+    // Create user
+    const result = await query(
+      `INSERT INTO users (email, password_hash, full_name)
+       VALUES ($1, $2, $3)
+       RETURNING id, email, full_name, account_tier, total_raves, created_at`,
+      [data.email, passwordHash, data.full_name]
+    );
+
+    const user = result.rows[0];
+
+    // Generate tokens
+    const tokens = await this.generateTokenPair(user);
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        full_name: user.full_name,
+        account_tier: user.account_tier,
+        total_raves: user.total_raves,
+        created_at: user.created_at,
+      },
+      ...tokens,
+    };
+  }
+
+  /**
+   * Authenticate a user with email/password.
+   */
+  async login(email: string, password: string) {
+    const result = await query(
+      `SELECT id, email, password_hash, full_name, account_tier, total_raves, created_at
+       FROM users WHERE email = $1`,
+      [email]
+    );
+
+    if (result.rows.length === 0) {
+      throw new AppError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
+    }
+
+    const user = result.rows[0];
+
+    // Verify password
+    const isValid = await bcrypt.compare(password, user.password_hash);
+    if (!isValid) {
+      throw new AppError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
+    }
+
+    // Generate tokens
+    const tokens = await this.generateTokenPair(user);
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        full_name: user.full_name,
+        account_tier: user.account_tier,
+        total_raves: user.total_raves,
+        created_at: user.created_at,
+      },
+      ...tokens,
+    };
+  }
+
+  /**
+   * Refresh access token using a valid refresh token.
+   * Implements refresh token rotation for security.
+   */
+  async refreshToken(refreshToken: string) {
+    const tokenHash = this.hashToken(refreshToken);
+
+    // Find and validate the refresh token
+    const tokenResult = await query(
+      `SELECT rt.id, rt.user_id, rt.expires_at,
+              u.email, u.full_name, u.account_tier, u.total_raves
+       FROM refresh_tokens rt
+       JOIN users u ON u.id = rt.user_id
+       WHERE rt.token_hash = $1`,
+      [tokenHash]
+    );
+
+    if (tokenResult.rows.length === 0) {
+      throw new AppError(401, 'Invalid refresh token', 'INVALID_REFRESH_TOKEN');
+    }
+
+    const tokenRecord = tokenResult.rows[0];
+
+    // Check expiration
+    if (new Date(tokenRecord.expires_at) < new Date()) {
+      // Delete expired token
+      await query(`DELETE FROM refresh_tokens WHERE id = $1`, [tokenRecord.id]);
+      throw new AppError(401, 'Refresh token has expired', 'REFRESH_TOKEN_EXPIRED');
+    }
+
+    // Delete the used refresh token (rotation)
+    await query(`DELETE FROM refresh_tokens WHERE id = $1`, [tokenRecord.id]);
+
+    // Generate new token pair
+    const user = {
+      id: tokenRecord.user_id,
+      email: tokenRecord.email,
+      full_name: tokenRecord.full_name,
+      account_tier: tokenRecord.account_tier,
+      total_raves: tokenRecord.total_raves,
+    };
+
+    const tokens = await this.generateTokenPair(user);
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        full_name: user.full_name,
+        account_tier: user.account_tier,
+        total_raves: user.total_raves,
+      },
+      ...tokens,
+    };
+  }
+
+  /**
+   * Change user password.
+   */
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const result = await query(`SELECT password_hash FROM users WHERE id = $1`, [userId]);
+    if (result.rows.length === 0) {
+      throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+    }
+
+    const isValid = await bcrypt.compare(currentPassword, result.rows[0].password_hash);
+    if (!isValid) {
+      throw new AppError(401, 'Current password is incorrect', 'INVALID_PASSWORD');
+    }
+
+    const newHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    await query(`UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2`, [newHash, userId]);
+
+    // Invalidate all refresh tokens for this user
+    await query(`DELETE FROM refresh_tokens WHERE user_id = $1`, [userId]);
+
+    return { message: 'Password changed successfully' };
+  }
+
+  /**
+   * Logout - invalidate all refresh tokens for the user.
+   */
+  async logout(userId: string) {
+    await query(`DELETE FROM refresh_tokens WHERE user_id = $1`, [userId]);
+    return { message: 'Logged out successfully' };
+  }
+
+  /**
+   * Get current user info from token.
+   */
+  async getMe(userId: string) {
+    const result = await query(
+      `SELECT u.id, u.email, u.full_name, u.account_tier, u.total_raves, u.created_at,
+              up.bio, up.headshot_url, up.portfolio_urls,
+              ct.craft_name AS primary_craft, ct.department AS primary_department,
+              ul.home_city, ul.home_state
+       FROM users u
+       LEFT JOIN user_profiles up ON up.user_id = u.id
+       LEFT JOIN crafts_taxonomy ct ON ct.id = up.primary_craft_id
+       LEFT JOIN user_locations ul ON ul.user_id = u.id
+       WHERE u.id = $1`,
+      [userId]
+    );
+
+    if (result.rows.length === 0) {
+      throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+    }
+
+    return result.rows[0];
+  }
+
+  // --- Private helpers ---
+
+  private async generateTokenPair(user: { id: string; email: string; account_tier: number; total_raves: number }) {
+    const payload: AuthPayload = {
+      userId: user.id,
+      email: user.email,
+      accountTier: user.account_tier,
+      totalRaves: user.total_raves,
+    };
+
+    const accessToken = jwt.sign(payload, config.jwt.secret, {
+      expiresIn: config.jwt.expiresIn,
+    } as jwt.SignOptions);
+
+    // Generate refresh token
+    const refreshToken = crypto.randomBytes(40).toString('hex');
+    const refreshTokenHash = this.hashToken(refreshToken);
+
+    // Calculate expiry (30 days)
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 30);
+
+    // Store hashed refresh token
+    await query(
+      `INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
+       VALUES ($1, $2, $3)`,
+      [user.id, refreshTokenHash, expiresAt.toISOString()]
+    );
+
+    return {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      token_type: 'Bearer',
+      expires_in: config.jwt.expiresIn,
+    };
+  }
+
+  private hashToken(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex');
+  }
+}
+
+export const authService = new AuthService();
