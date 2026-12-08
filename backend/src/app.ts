@@ -5,9 +5,21 @@ import helmet from 'helmet';
 import routes from './routes';
 import demoRoutes from './demo/routes';
 import { errorHandler, globalRateLimiter } from './middleware';
+import { config } from './config';
+import { pool } from './config/database';
+import { isRedisConnected } from './config/redis';
 
 const app = express();
 const isDemoMode = process.env.DEMO_MODE === 'true';
+if (isDemoMode && config.nodeEnv === 'production') {
+  throw new Error('DEMO_MODE cannot be enabled when NODE_ENV=production.');
+}
+
+if (config.trustProxy) {
+  // TRUST_PROXY accepts a hop count (e.g. 1) or a proxy address list
+  const hops = Number(config.trustProxy);
+  app.set('trust proxy', Number.isInteger(hops) ? hops : config.trustProxy);
+}
 
 if (isDemoMode) {
   console.log('*** DEMO MODE ENABLED - Using in-memory mock data ***');
@@ -18,7 +30,7 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
 app.use(cors({
-  origin: process.env.CORS_ORIGIN || '*',
+  origin: config.corsOrigins,
   credentials: true,
 }));
 
@@ -33,8 +45,23 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 app.use(globalRateLimiter);
 
 // Health check
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString(), demo_mode: isDemoMode });
+app.get('/health', async (_req, res) => {
+  let db = 'down';
+  try {
+    await pool.query('SELECT 1');
+    db = 'up';
+  } catch {
+    db = 'down';
+  }
+  const redisState = isRedisConnected() ? 'up' : 'down';
+  const ok = db === 'up' && redisState === 'up';
+  res.status(ok || isDemoMode ? 200 : 503).json({
+    status: ok ? 'ok' : 'degraded',
+    timestamp: new Date().toISOString(),
+    demo_mode: isDemoMode,
+    db,
+    redis: redisState,
+  });
 });
 
 // API routes - demo mode uses in-memory data, production uses real DB

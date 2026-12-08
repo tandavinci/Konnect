@@ -1,29 +1,40 @@
 import dotenv from 'dotenv';
+
 dotenv.config();
 
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value || value.trim() === '') {
+    throw new Error(`Missing required environment variable: ${name}. See backend/.env.example.`);
+  }
+  return value;
+}
+
+const corsOrigins = required('CORS_ORIGIN')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+if (corsOrigins.includes('*')) {
+  throw new Error('CORS_ORIGIN must list explicit origins; wildcard "*" is not allowed.');
+}
+
 export const config = {
-  port: parseInt(process.env.PORT || '3000', 10),
+  port: parseInt(process.env.PORT || '4000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
-
+  trustProxy: process.env.TRUST_PROXY || '',
+  corsOrigins,
   database: {
-    url: process.env.DATABASE_URL || 'postgresql://postgres:password@localhost:5432/konnect',
-    host: process.env.DB_HOST || 'localhost',
-    port: parseInt(process.env.DB_PORT || '5432', 10),
-    name: process.env.DB_NAME || 'konnect',
-    user: process.env.DB_USER || 'postgres',
-    password: process.env.DB_PASSWORD || 'password',
+    url: required('DATABASE_URL'),
   },
-
   redis: {
-    url: process.env.REDIS_URL || 'redis://localhost:6379',
+    url: required('REDIS_URL'),
   },
-
   jwt: {
-    secret: process.env.JWT_SECRET || 'dev-secret-change-me',
+    secret: required('JWT_SECRET'),
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
   },
-
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000', 10),
     maxRequests: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || '100', 10),

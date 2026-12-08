@@ -14,7 +14,7 @@ let io: SocketServer;
 export function initSocketServer(httpServer: HttpServer): SocketServer {
   io = new SocketServer(httpServer, {
     cors: {
-      origin: process.env.CORS_ORIGIN || '*',
+      origin: config.corsOrigins,
       methods: ['GET', 'POST'],
     },
     path: '/ws',
