@@ -59,6 +59,16 @@ services:
     environment:
       MC_HOST_local: http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio:9000
     command: mb --ignore-existing local/${S3_BUCKET:-konnect-uploads}
+  # Private bucket for unchecked uploads (pending videos). No anonymous policy is ever set on it.
+  minio-init-private:
+    image: cgr.dev/chainguard/minio-client:latest
+    container_name: konnect-minio-init-private
+    restart: on-failure
+    depends_on:
+      - minio
+    environment:
+      MC_HOST_local: http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio:9000
+    command: mb --ignore-existing local/${S3_PRIVATE_BUCKET:-konnect-private}
 
   # Allows anonymous read of uploaded objects (headshots, portfolio images)
   minio-policy:
@@ -94,7 +104,9 @@ services:
       S3_ENDPOINT: http://minio:9000
       S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
       S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_PRIVATE_BUCKET: ${S3_PRIVATE_BUCKET:-konnect-private}
       S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-http://localhost:9100/konnect-uploads}
+      S3_PRESIGN_ENDPOINT: ${S3_PRESIGN_ENDPOINT:-http://localhost:9100}
     command: sh -c "npm run migrate && npm run dev"
     depends_on:
       postgres:
@@ -102,6 +114,8 @@ services:
       redis:
         condition: service_healthy
       minio-policy:
+        condition: service_completed_successfully
+      minio-init-private:
         condition: service_completed_successfully
     volumes:
       - ./backend/src:/app/src

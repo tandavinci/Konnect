@@ -51,7 +51,7 @@ function diff(real: Shape, demo: Shape, path: string, out: string[]): void {
 }
 
 interface Recorded { status: number; shape: Shape }
-type Send = (method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string, token?: string, body?: object) => Promise<{ status: number; body: any }>;
+type Send = (method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string, token?: string, body?: object, file?: Buffer) => Promise<{ status: number; body: any }>;
 
 interface World {
   send: Send;
@@ -67,6 +67,7 @@ interface World {
 async function runSession(world: World): Promise<Record<string, Recorded>> {
   const rec: Record<string, Recorded> = {};
   const { send } = world;
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   const keep = async (name: string, p: Promise<{ status: number; body: any }>) => {
     const r = await p;
     rec[name] = { status: r.status, shape: shapeOf(r.body) };
@@ -123,6 +124,17 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   await keep('links_put', send('put', '/profiles/me/links', dir, { links: [{ label: 'IMDb', url: 'https://www.imdb.com/name/nm0000001/' }, { label: 'Reel', url: 'https://vimeo.com/123' }] }));
   await keep('links_get', send('get', '/profiles/me/links', dir));
   await keep('err_links_validation', send('put', '/profiles/me/links', dir, { links: [{ label: 'x', url: 'http://example.com' }] }));
+  // Profile media: stills, the video start and the error paths (the file itself is not uploaded in this test)
+  const myId: string = loginD.data.user.id;
+  await keep('media_still_put', send('post', '/profile-media/stills/1', dir, undefined, PNG));
+  await keep('err_media_slot', send('post', '/profile-media/stills/5', dir, undefined, PNG));
+  await keep('err_media_slot_video', send('post', '/profile-media/stills/4', dir, undefined, PNG));
+  await keep('media_list', send('get', '/profile-media', dir));
+  await keep('media_video_init', send('post', '/profile-media/video/init', dir, { mime: 'video/mp4', bytes: 1000 }));
+  await keep('err_media_video_size', send('post', '/profile-media/video/init', dir, { mime: 'video/mp4', bytes: 50 * 1024 * 1024 }));
+  await keep('err_media_video_missing', send('post', '/profile-media/video/complete', dir, { key: `profile-media/${myId}/pending/${world.missingId}.mp4` }));
+  await keep('media_delete', send('delete', '/profile-media/1', dir));
+  await keep('err_media_delete_empty', send('delete', '/profile-media/1', dir));
   await keep('profile_get', send('get', `/profiles/${loginD.data.user.id}`));
 
   const job = await keep('job_create', send('post', '/jobs', dir, {
@@ -200,9 +212,10 @@ describe('demo mode matches the real API', () => {
     await setAvailable(dop.id, day(1), day(60));
 
     const realWorld: World = {
-      send: async (method, path, token, body) => {
+      send: async (method, path, token, body, file) => {
         let r = (request(realApp) as any)[method](API + path);
         if (token) r = r.set('Authorization', `Bearer ${token}`);
+        if (file) return r.attach('file', file, 'p.png');
         return body ? r.send(body) : r;
       },
       directorLogin: { email: 'director@parity.test', password: 'demo123456' },
@@ -226,9 +239,10 @@ describe('demo mode matches the real API', () => {
     demoApp.use(API, demoRoutes);
     demoApp.use(errorHandler);
     const demoWorld: World = {
-      send: async (method, path, token, body) => {
+      send: async (method, path, token, body, file) => {
         let r = (request(demoApp) as any)[method](API + path);
         if (token) r = r.set('Authorization', `Bearer ${token}`);
+        if (file) return r.attach('file', file, 'p.png');
         return body ? r.send(body) : r;
       },
       directorLogin: { email: 'director@demo.com', password: 'demo123456' },

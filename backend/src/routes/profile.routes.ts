@@ -7,6 +7,7 @@ import { authService } from '../services/auth.service';
 import { pool, query } from '../config/database';
 import { success } from '../utils/response';
 import { AppError } from '../middleware/errorHandler';
+import { profileMediaService } from '../services/profile-media.service';
 
 const router = Router();
 
@@ -76,7 +77,8 @@ router.get('/:userId', async (req, res, next) => {
     }
 
     const links = await query(`SELECT ${LINK_COLUMNS} FROM profile_links WHERE user_id = $1 ORDER BY position`, [userId]);
-    return success(res, { ...result.rows[0], links: links.rows });
+    const media = await profileMediaService.list(userId);
+    return success(res, { ...result.rows[0], links: links.rows, media });
   } catch (err) {
     next(err);
   }

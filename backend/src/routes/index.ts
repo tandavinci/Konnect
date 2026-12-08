@@ -16,6 +16,7 @@ import verificationRoutes from './verification.routes';
 import followsRoutes from './follows.routes';
 import postsRoutes from './posts.routes';
 import feedRoutes from './feed.routes';
+import profileMediaRoutes from './profile-media.routes';
 
 const router = Router();
 
@@ -36,5 +37,6 @@ router.use('/verification', verificationRoutes);
 router.use('/follows', followsRoutes);
 router.use('/posts', postsRoutes);
 router.use('/feed', feedRoutes);
+router.use('/profile-media', profileMediaRoutes);
 
 export default router;

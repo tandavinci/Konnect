@@ -500,6 +500,7 @@ router.get('/profiles/:userId', (req: Request, res: Response) => {
     home_city: user.home_city, home_state: user.home_state, verified: isVerified(user.id),
     follower_count: followCounts(null, user.id).follower_count, following_count: followCounts(null, user.id).following_count,
     links: demoLinks.get(user.id) ?? [],
+    media: demoMediaFor(user.id),
   } });
 });
 
@@ -1199,6 +1200,8 @@ router.delete('/teams/:teamId/members/:userId', (req: Request, res: Response) =>
 });
 
 import { mountSocialRoutes } from './social';
+import { demoMediaFor, mountMediaRoutes } from './media';
+mountMediaRoutes(router, { requireUser });
 mountSocialRoutes(router, {
   requireUser,
   isVerified,
