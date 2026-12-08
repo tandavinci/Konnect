@@ -26,6 +26,16 @@ export const refreshRateLimiter = redisRateLimit({
   message: 'Too many session refreshes. Wait a few minutes and try again.',
 });
 
+// Feed reads: higher than the IP limit because scrolling pages through a snapshot, bucketed per signed-in user.
+// Still fails closed (503) when Redis is down. Mount it after authenticate.
+export const feedRateLimiter = redisRateLimit({
+  name: 'feed',
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  message: 'You are refreshing the feed very fast. Give it a minute.',
+  keyBy: (req) => req.user?.userId ?? req.ip ?? 'anonymous',
+});
+
 // Demo mode only (no Redis): in-memory limiter. Never used in real mode.
 export const demoRateLimiter = rateLimit({
   windowMs: config.rateLimit.windowMs,

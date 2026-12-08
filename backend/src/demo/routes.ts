@@ -1198,4 +1198,15 @@ router.delete('/teams/:teamId/members/:userId', (req: Request, res: Response) =>
   res.json({ data: { removed: true } });
 });
 
+import { mountSocialRoutes } from './social';
+mountSocialRoutes(router, {
+  requireUser,
+  isVerified,
+  isFollowing: (viewerId, userId) => !!demoFollows.get(viewerId)?.has(userId),
+  notify,
+  calls: () => demoCrewCalls,
+  applicationCount: (callId) => demoApplications.filter((a) => a.crew_call_id === callId).length,
+  craftName: (craftId) => craftById(craftId)?.craft_name ?? null,
+});
+
 export default router;

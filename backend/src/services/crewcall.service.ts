@@ -185,6 +185,56 @@ export class CrewCallService {
   }
 
   /**
+   * The reverse of findMatchingCandidates: open crew calls that fit this person.
+   * A call fits when its target craft is the person's primary or secondary craft, or it lists a skill
+   * the person has. When both sides have coordinates the person must be inside the call's radius.
+   * Calls the person posted or already applied to are left out. Availability is not a filter here;
+   * the feed only suggests, and applying still goes through the normal rules.
+   */
+  async findCallsForUser(userId: string, limit: number = 100) {
+    const who = await query(
+      `SELECT up.primary_craft_id, up.secondary_craft_id,
+              ST_X(ul.live_coordinates::geometry) AS lng, ST_Y(ul.live_coordinates::geometry) AS lat
+       FROM users u
+       LEFT JOIN user_profiles up ON up.user_id = u.id
+       LEFT JOIN user_locations ul ON ul.user_id = u.id
+       WHERE u.id = $1`,
+      [userId]
+    );
+    if (who.rows.length === 0) return [];
+    const me = who.rows[0];
+    const crafts = [me.primary_craft_id, me.secondary_craft_id].filter((x: number | null) => typeof x === 'number');
+    const skills = await query(`SELECT LOWER(skill_name) AS s FROM user_skills WHERE user_id = $1`, [userId]);
+    const skillList: string[] = skills.rows.map((r: { s: string }) => r.s);
+    const result = await query(
+      `SELECT c.id, c.poster_id, c.title, c.target_craft_id AS craft_id, ct.department, ct.craft_name,
+              c.required_skills, c.urgency, c.start_date, c.end_date, c.created_at,
+              c.location_city, c.location_state, c.radius_km,
+              (SELECT COUNT(*)::int FROM crew_call_applications a WHERE a.crew_call_id = c.id) AS application_count,
+              (SELECT COUNT(*)::int FROM UNNEST(c.required_skills) rs WHERE LOWER(rs) = ANY($3::text[])) AS skill_hits,
+              CASE WHEN c.location_coordinates IS NOT NULL AND $4::float8 IS NOT NULL AND $5::float8 IS NOT NULL
+                   THEN ST_Distance(c.location_coordinates, ST_SetSRID(ST_MakePoint($4::float8, $5::float8), 4326)::geography) / 1000
+              END AS distance_km
+       FROM crew_calls c
+       LEFT JOIN crafts_taxonomy ct ON ct.id = c.target_craft_id
+       WHERE c.status = 'OPEN'
+         AND c.poster_id <> $1
+         AND c.end_date >= CURRENT_DATE
+         AND (c.expires_at IS NULL OR c.expires_at > NOW())
+         AND (c.target_craft_id = ANY($2::int[])
+              OR EXISTS (SELECT 1 FROM UNNEST(c.required_skills) rs WHERE LOWER(rs) = ANY($3::text[])))
+         AND (c.location_coordinates IS NULL OR $4::float8 IS NULL OR $5::float8 IS NULL
+              OR ST_DWithin(c.location_coordinates,
+                            ST_SetSRID(ST_MakePoint($4::float8, $5::float8), 4326)::geography,
+                            COALESCE(c.radius_km, 50) * 1000))
+         AND NOT EXISTS (SELECT 1 FROM crew_call_applications a WHERE a.crew_call_id = c.id AND a.applicant_id = $1)
+       ORDER BY c.created_at DESC
+       LIMIT $6`,
+      [userId, crafts, skillList, me.lng, me.lat, limit]
+    );
+    return result.rows;
+  }
+  /**
    * Find matches and notify them (stored notification plus live event).
    */
   private async findAndNotifyMatches(crewCall: any) {

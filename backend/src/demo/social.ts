@@ -1,0 +1,215 @@
+/**
+ * Demo mode: posts, comments, reports, the ranked feed and hiding. In memory, stateful until restart.
+ * Response shapes match the real API; backend/test/demo-parity.test.ts compares them.
+ * Ranking here is deliberately simple (interest overlap, then reactions and age): it is a demo, not the ranker.
+ */
+import { Router, Request, Response } from 'express';
+import { randomUUID } from 'crypto';
+import { validate } from '../middleware/validate';
+import { parsePagination, paginatedResponse } from '../utils/pagination';
+import { parseSafeHttpsUrl } from '../utils/url';
+import { createPostSchema, createPostCommentSchema, reportSchema } from '../validators/posts.validators';
+import { feedQuerySchema } from '../validators/feed.validators';
+import { demoInterests, demoUserInterests, demoUsers } from './data';
+
+export interface SocialContext {
+  requireUser: (req: Request, res: Response) => any;
+  isVerified: (userId: string) => boolean;
+  isFollowing: (viewerId: string, userId: string) => boolean;
+  notify: (userId: string, type: string, title: string, body: string, data: Record<string, unknown>) => void;
+  calls: () => any[];
+  applicationCount: (callId: string) => number;
+  craftName: (craftId: number) => string | null;
+}
+
+interface DemoPost { id: string; author_id: string; kind: string; body: string; link_url: string | null; interest_ids: number[]; status: string; created_at: string }
+interface DemoComment { id: string; post_id: string; author_id: string; body: string; status: string; created_at: string }
+
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+const tag = (slug: string) => demoInterests.find((i) => i.slug === slug)!.id;
+
+const posts: DemoPost[] = [
+  { id: randomUUID(), author_id: demoUsers[1].id, kind: 'text', body: 'Night exterior with two SkyPanels and a bounce. Wrapped at 4am.', link_url: null, interest_ids: [tag('topic-lighting'), tag('genre-short-film')], status: 'active', created_at: hoursAgo(3) },
+  { id: randomUUID(), author_id: demoUsers[0].id, kind: 'link', body: 'First cut of our Marathi drama is up. Notes welcome.', link_url: 'https://vimeo.com/123456', interest_ids: [tag('genre-drama'), tag('topic-festivals')], status: 'active', created_at: hoursAgo(9) },
+  { id: randomUUID(), author_id: demoUsers[2].id, kind: 'text', body: 'Budget template for a three-day ad shoot, free to use.', link_url: null, interest_ids: [tag('topic-budgeting'), tag('genre-ad-film')], status: 'active', created_at: hoursAgo(30) },
+  { id: randomUUID(), author_id: demoUsers[3 % demoUsers.length].id, kind: 'text', body: 'Grading a documentary in Resolve: three things that saved us a day.', link_url: null, interest_ids: [tag('topic-colour-and-grade'), tag('genre-documentary')], status: 'active', created_at: hoursAgo(52) },
+];
+const comments: DemoComment[] = [];
+const reactions = new Map<string, Set<string>>();
+const hidden = new Map<string, Set<string>>(); // userId -> "type:id"
+const reports: { id: string; target_type: string; target_id: string; reporter_id: string; reason: string }[] = [];
+
+export function mountSocialRoutes(router: Router, ctx: SocialContext) {
+  const author = (id: string) => demoUsers.find((u) => u.id === id);
+  const verifiedFlag = (id: string) => ctx.isVerified(id);
+  const commentCount = (postId: string) => comments.filter((c) => c.post_id === postId && c.status === 'active').length;
+
+  function postView(p: DemoPost, viewerId: string) {
+    const a = author(p.author_id);
+    return {
+      id: p.id, author_id: p.author_id, author_name: a?.full_name ?? 'Unknown', author_craft: a?.primary_craft ?? null,
+      author_verified: verifiedFlag(p.author_id), kind: p.kind, body: p.body, link_url: p.link_url,
+      media: [] as { id: string; position: number; url: string; mime: string }[],
+      interests: demoInterests.filter((i) => p.interest_ids.includes(i.id)).map((i) => ({ id: i.id, label: i.label, kind: i.kind })),
+      reaction_count: reactions.get(p.id)?.size ?? 0, comment_count: commentCount(p.id),
+      reacted: !!reactions.get(p.id)?.has(viewerId), created_at: p.created_at,
+    };
+  }
+  const activePost = (id: string) => posts.find((p) => p.id === id && p.status === 'active');
+  const err = (res: Response, status: number, code: string, message: string) => res.status(status).json({ error: { code, message } });
+
+  router.post('/posts', validate(createPostSchema), (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    const ids: number[] = Array.from(new Set<number>(req.body.interest_ids));
+    if (ids.some((id) => !demoInterests.some((i) => i.id === id))) return err(res, 400, 'INVALID_INTEREST', 'One of those interest tags is not on the list.');
+    const link = req.body.link_url ? parseSafeHttpsUrl(req.body.link_url) : null;
+    const post: DemoPost = { id: randomUUID(), author_id: user.id, kind: link ? 'link' : 'text', body: req.body.body, link_url: link?.url ?? null, interest_ids: ids, status: 'active', created_at: new Date().toISOString() };
+    posts.unshift(post);
+    res.status(201).json({ data: postView(post, user.id) });
+  });
+
+  router.get('/posts/:id', (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    const p = activePost(req.params.id);
+    if (!p) return err(res, 404, 'NOT_FOUND', 'That post was removed or never existed.');
+    res.json({ data: postView(p, user.id) });
+  });
+
+  router.delete('/posts/:id', (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    const p = activePost(req.params.id);
+    if (!p) return err(res, 404, 'NOT_FOUND', 'That post was removed or never existed.');
+    if (p.author_id !== user.id) return err(res, 403, 'FORBIDDEN', 'Only the author can delete this post.');
+    p.status = 'removed';
+    res.json({ data: { removed: true } });
+  });
+
+  const reactionState = (postId: string, userId: string) => ({ reacted: !!reactions.get(postId)?.has(userId), reaction_count: reactions.get(postId)?.size ?? 0 });
+  router.post('/posts/:id/react', (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    if (!activePost(req.params.id)) return err(res, 404, 'NOT_FOUND', 'That post was removed or never existed.');
+    const set = reactions.get(req.params.id) ?? new Set<string>();
+    set.add(user.id);
+    reactions.set(req.params.id, set);
+    res.json({ data: reactionState(req.params.id, user.id) });
+  });
+  router.delete('/posts/:id/react', (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    reactions.get(req.params.id)?.delete(user.id);
+    res.json({ data: reactionState(req.params.id, user.id) });
+  });
+
+  router.post('/posts/:id/report', validate(reportSchema), (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    if (!activePost(req.params.id)) return err(res, 404, 'NOT_FOUND', 'That item was removed or never existed.');
+    reports.push({ id: randomUUID(), target_type: 'post', target_id: req.params.id, reporter_id: user.id, reason: req.body.reason });
+    res.status(201).json({ data: { reported: true } });
+  });
+
+  const commentView = (c: DemoComment) => ({
+    id: c.id, post_id: c.post_id, author_id: c.author_id, author_name: author(c.author_id)?.full_name ?? 'Unknown',
+    author_verified: verifiedFlag(c.author_id), body: c.body, created_at: c.created_at,
+  });
+  router.get('/posts/:id/comments', (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    if (!activePost(req.params.id)) return err(res, 404, 'NOT_FOUND', 'That post was removed or never existed.');
+    const all = comments.filter((c) => c.post_id === req.params.id && c.status === 'active').map(commentView);
+    const p = parsePagination(req.query as { page?: string; limit?: string });
+    res.json({ data: paginatedResponse(all.slice(p.offset, p.offset + p.limit), all.length, p) });
+  });
+  router.post('/posts/:id/comments', validate(createPostCommentSchema), (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    if (!ctx.isVerified(user.id)) return err(res, 403, 'IDENTITY_VERIFICATION_REQUIRED', 'Verify your identity to do this. It takes about two minutes.');
+    const p = activePost(req.params.id);
+    if (!p) return err(res, 404, 'NOT_FOUND', 'That post was removed or never existed.');
+    const c: DemoComment = { id: randomUUID(), post_id: p.id, author_id: user.id, body: req.body.body, status: 'active', created_at: new Date().toISOString() };
+    comments.push(c);
+    if (p.author_id !== user.id) ctx.notify(p.author_id, 'POST_COMMENT_RECEIVED', 'New comment on your post', `${user.full_name} commented: ${c.body.slice(0, 80)}`, { post_id: p.id, comment_id: c.id });
+    res.status(201).json({ data: commentView(c) });
+  });
+  router.delete('/posts/:id/comments/:commentId', (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    const c = comments.find((x) => x.id === req.params.commentId && x.post_id === req.params.id && x.status === 'active');
+    const p = activePost(req.params.id);
+    if (!c || !p) return err(res, 404, 'NOT_FOUND', 'That comment was removed or never existed.');
+    if (c.author_id !== user.id && p.author_id !== user.id) return err(res, 403, 'FORBIDDEN', 'Only the commenter or the post author can remove this comment.');
+    c.status = 'removed';
+    res.json({ data: { removed: true } });
+  });
+  router.post('/posts/:id/comments/:commentId/report', validate(reportSchema), (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    const c = comments.find((x) => x.id === req.params.commentId && x.status === 'active');
+    if (!c) return err(res, 404, 'NOT_FOUND', 'That item was removed or never existed.');
+    reports.push({ id: randomUUID(), target_type: 'post_comment', target_id: c.id, reporter_id: user.id, reason: req.body.reason });
+    res.status(201).json({ data: { reported: true } });
+  });
+
+  // ----- feed -----
+  const personCard = (id: string) => {
+    const u = author(id)!;
+    return { id: u.id, full_name: u.full_name, headshot_url: u.headshot_url ?? null, craft_name: u.primary_craft ?? null, home_city: u.home_city ?? null, home_state: u.home_state ?? null, total_raves: u.total_raves, verified: verifiedFlag(u.id) };
+  };
+  const callCard = (c: any) => ({
+    id: c.id, title: c.title, poster_id: c.poster_id, poster_name: author(c.poster_id)?.full_name ?? 'Unknown', target_craft: ctx.craftName(c.target_craft_id),
+    start_date: c.start_date, end_date: c.end_date, location_city: c.location_city, location_state: c.location_state,
+    day_rate: c.day_rate, urgency: c.urgency, application_count: ctx.applicationCount(c.id),
+  });
+
+  router.get('/feed', validate(feedQuerySchema, 'query'), (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    const q = req.query as unknown as { cursor?: string; limit: number; filter: string };
+    const mine = new Set(demoUserInterests.get(user.id) ?? []);
+    const hid = hidden.get(user.id) ?? new Set<string>();
+    const label = (ids: number[]) => demoInterests.find((i) => mine.has(i.id) && ids.includes(i.id))?.label;
+
+    let ps = posts.filter((p) => p.status === 'active' && p.author_id !== user.id && !hid.has(`post:${p.id}`));
+    if (q.filter === 'following') ps = ps.filter((p) => ctx.isFollowing(user.id, p.author_id));
+    if (q.filter === 'rising') ps = ps.filter((p) => (reactions.get(p.id)?.size ?? 0) > 0).sort((a, b) => (reactions.get(b.id)!.size) - (reactions.get(a.id)!.size));
+    else ps = [...ps].sort((a, b) => b.interest_ids.filter((i) => mine.has(i)).length - a.interest_ids.filter((i) => mine.has(i)).length || b.created_at.localeCompare(a.created_at));
+
+    const postItems = ps.map((p) => {
+      const l = label(p.interest_ids);
+      const following = ctx.isFollowing(user.id, p.author_id);
+      return { type: 'post' as const, id: p.id, reason: l ? { code: 'interest', text: `Matches your interest: ${l}` } : following ? { code: 'following', text: 'You follow them' } : { code: 'new', text: 'New today' }, data: postView(p, user.id) };
+    });
+    let items: any[] = postItems;
+    if (q.filter === 'for_you' || q.filter === 'nearby') {
+      const callItems = ctx.calls().filter((c) => c.status === 'OPEN' && c.poster_id !== user.id && !hid.has(`call:${c.id}`))
+        .map((c) => ({ type: 'call' as const, id: c.id, reason: { code: 'hiring_in_craft', text: 'Hiring in your craft' }, data: callCard(c) }));
+      const peopleItems = demoUsers.filter((u) => u.id !== user.id && !hid.has(`person:${u.id}`)).slice(0, 3)
+        .map((u) => ({ type: 'person' as const, id: u.id, reason: { code: 'talent_match', text: 'Matches the crafts you hire for' }, data: personCard(u.id) }));
+      items = [];
+      const lanes = [postItems, callItems, peopleItems];
+      for (let i = 0; lanes.some((l) => l.length > i); i++) {
+        for (const lane of lanes) if (lane[i]) items.push(lane[i]);
+      }
+    }
+    const offset = q.cursor ? Number(Buffer.from(q.cursor, 'base64url').toString()) || 0 : 0;
+    const page = items.slice(offset, offset + q.limit);
+    const next = offset + q.limit;
+    const hasMore = next < items.length;
+    res.json({ data: { items: page, cursor: hasMore ? Buffer.from(String(next)).toString('base64url') : null, filter: q.filter, caught_up: !hasMore } });
+  });
+
+  router.post('/feed/hide', (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    const { type, id } = req.body ?? {};
+    if (!['post', 'person', 'call'].includes(type) || typeof id !== 'string') return err(res, 400, 'VALIDATION_ERROR', 'Some fields need fixing. Check them and try again.');
+    const set = hidden.get(user.id) ?? new Set<string>();
+    set.add(`${type}:${id}`);
+    hidden.set(user.id, set);
+    res.json({ data: { hidden: true } });
+  });
+}

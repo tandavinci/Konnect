@@ -101,6 +101,24 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   await keep('follow_state', send('get', `/follows/${dopId}`, dir));
   await keep('profile_after_follow', send('get', `/profiles/${dopId}`));
   await keep('unfollow', send('delete', `/follows/${dopId}`, dir));
+  // Posts, comments, reports and the feed
+  const tagIds = [1, 25, 37];
+  await keep('err_post_validation', send('post', '/posts', dop, { body: '', interest_ids: [] }));
+  const post = await keep('post_create', send('post', '/posts', dop, { body: 'Wrapped a night shoot on the Alexa Mini.', interest_ids: tagIds, link_url: 'https://vimeo.com/987' }));
+  const postId: string = post.data.id;
+  await keep('post_get', send('get', `/posts/${postId}`, dir));
+  await keep('post_react', send('post', `/posts/${postId}/react`, dir));
+  await keep('post_unreact', send('delete', `/posts/${postId}/react`, dir));
+  await keep('post_report', send('post', `/posts/${postId}/report`, dir, { reason: 'Looks like spam' }));
+  const verifiedComment = await keep('post_comment_create', send('post', `/posts/${postId}/comments`, dir, { body: 'Love the grade.' }));
+  await keep('err_post_comment_unverified', send('post', `/posts/${postId}/comments`, dop, { body: 'Nice' }));
+  await keep('post_comments_list', send('get', `/posts/${postId}/comments`, dop));
+  await keep('post_comment_report', send('post', `/posts/${postId}/comments/${verifiedComment.data.id}/report`, dop, { reason: 'Rude' }));
+  await keep('post_comment_delete', send('delete', `/posts/${postId}/comments/${verifiedComment.data.id}`, dop));
+  await keep('feed_for_you', send('get', '/feed?limit=5', dir));
+  await keep('feed_following', send('get', '/feed?filter=following', dir));
+  await keep('err_feed_validation', send('get', '/feed?limit=0', dir));
+  await keep('post_delete', send('delete', `/posts/${postId}`, dop));
   await keep('profile_update', send('put', '/profiles/me', dir, { bio: 'Directs shorts out of Mumbai.', primary_craft_id: world.craftId }));
   await keep('links_put', send('put', '/profiles/me/links', dir, { links: [{ label: 'IMDb', url: 'https://www.imdb.com/name/nm0000001/' }, { label: 'Reel', url: 'https://vimeo.com/123' }] }));
   await keep('links_get', send('get', '/profiles/me/links', dir));

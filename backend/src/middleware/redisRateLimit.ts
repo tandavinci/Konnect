@@ -48,6 +48,8 @@ export interface RedisRateLimitOptions {
   windowMs: number;
   max: number;
   message: string;
+  /** Bucket by something other than the client IP, for example the signed-in user. Needs authenticate first. */
+  keyBy?: (req: Request) => string;
 }
 
 /**
@@ -57,7 +59,7 @@ export interface RedisRateLimitOptions {
 export function redisRateLimit(options: RedisRateLimitOptions) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const key = `rl:${options.name}:${req.ip}`;
+      const key = `rl:${options.name}:${options.keyBy ? options.keyBy(req) : req.ip}`;
       const { count, ttlMs } = await hitWindow(key, options.windowMs);
       const resetSeconds = Math.ceil(ttlMs / 1000);
 

@@ -216,6 +216,61 @@ async function main() {
     }
   });
 
+  // ----- Social core: interests, identity (test mode), follows, posts, comments, feed, profile links -----
+  const interestIds = await step('interests: list, then applicant picks 3', async () => {
+    const list = await call('GET', '/interests');
+    expectStatus(list, 200, 'list interests');
+    const all = list.body.data as { id: number; kind: string }[];
+    if (all.filter((i) => i.kind === 'craft').length !== 24) throw new Error('expected 24 craft interests');
+    const picks = all.slice(0, 3).map((i) => i.id);
+    const put = await call('PUT', '/interests/me', applicant.token, { interest_ids: picks });
+    expectStatus(put, 200, 'pick interests');
+    if (!put.body.data.settings.interests_completed_at) throw new Error('picker not marked complete');
+    return picks;
+  });
+  await step('verification (test mode): unverified follow is blocked, then both users verify', async () => {
+    expectStatus(await call('POST', `/follows/${poster.id}`, applicant.token), 403, 'follow before verifying');
+    for (const u of [poster, applicant]) {
+      const started = await call('POST', '/verification/start', u.token, { consent: true });
+      expectStatus(started, 201, 'start verification');
+      if (!started.body.data.is_stub) throw new Error('smoke needs IDENTITY_PROVIDER=stub (test mode)');
+      const done = await call('POST', '/verification/stub/complete', u.token, {});
+      expectStatus(done, 200, 'complete test verification');
+      if (!done.body.data.verified) throw new Error('not verified after completion');
+    }
+    const me = await call('GET', '/auth/me', applicant.token);
+    if (me.body.data.verified !== true) throw new Error('/auth/me does not show verified');
+  });
+  await step('applicant follows the poster and the count shows on the profile', async () => {
+    expectStatus(await call('POST', `/follows/${poster.id}`, applicant.token), 200, 'follow');
+    const profile = await call('GET', `/profiles/${poster.id}`);
+    if (profile.body.data.follower_count !== 1) throw new Error(`follower_count ${profile.body.data.follower_count}`);
+  });
+  const postId = await step('poster publishes a post tagged with the applicant\'s interests', async () => {
+    const r = await call('POST', '/posts', poster.token, { body: 'Smoke test post: night exterior setup.', interest_ids: interestIds });
+    expectStatus(r, 201, 'create post');
+    return r.body.data.id as string;
+  });
+  await step('applicant comments on the post and the poster sees the comment', async () => {
+    expectStatus(await call('POST', `/posts/${postId}/comments`, applicant.token, { body: 'Nice setup.' }), 201, 'comment');
+    const list = await call('GET', `/posts/${postId}/comments`, poster.token);
+    expectStatus(list, 200, 'list comments');
+    if (list.body.data.pagination.total !== 1) throw new Error('comment missing');
+  });
+  await step('feed: applicant reads the ranked feed and sees the post with a reason', async () => {
+    const r = await call('GET', '/feed?limit=20', applicant.token);
+    expectStatus(r, 200, 'feed');
+    const hit = (r.body.data.items as { id: string; reason: { code: string } }[]).find((i) => i.id === postId);
+    if (!hit) throw new Error('post not in the feed');
+    if (!hit.reason?.code) throw new Error('feed item has no reason');
+    if (!('cursor' in r.body.data)) throw new Error('feed has no cursor field');
+  });
+  await step('profile links: save, then read on the public profile', async () => {
+    expectStatus(await call('PUT', '/profiles/me/links', poster.token, { links: [{ label: 'Showreel', url: 'https://vimeo.com/123' }] }), 200, 'save links');
+    const profile = await call('GET', `/profiles/${poster.id}`);
+    if (profile.body.data.links?.[0]?.platform !== 'vimeo') throw new Error('link not on profile');
+    expectStatus(await call('PUT', '/profiles/me/links', poster.token, { links: [{ label: 'x', url: 'javascript:alert(1)' }] }), 400, 'bad link');
+  });
   console.log(`\nSmoke test passed (${stepNo} steps).`);
 }
 
