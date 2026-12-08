@@ -11,7 +11,10 @@
     "migrate": "ts-node src/database/migrate.ts",
     "seed": "ts-node src/database/seed.ts",
     "migrate:prod": "node dist/database/migrate.js",
-    "seed:prod": "node dist/database/seed.js"
+    "seed:prod": "node dist/database/seed.js",
+    "test": "vitest run",
+    "test:ci": "vitest run --reporter=verbose",
+    "smoke": "ts-node scripts/smoke.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1186.0",
@@ -37,10 +40,13 @@
     "@types/multer": "^2.2.0",
     "@types/node": "^22.5.0",
     "@types/pg": "^8.11.6",
+    "@types/supertest": "^7.2.1",
     "@types/uuid": "^10.0.0",
     "cross-env": "^10.1.0",
+    "supertest": "^7.3.2",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",
-    "typescript": "^5.5.4"
+    "typescript": "^5.5.4",
+    "vitest": "^5.1.2"
   }
 }
