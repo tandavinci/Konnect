@@ -1,14 +1,17 @@
 #!/bin/sh
-# Wait for postgres to be ready, then run migrations and seed
+# Start infrastructure, then run migrations and seed against the compose Postgres.
+# Requires a root .env (copy .env.example) and backend/.env (copy backend/.env.example).
 set -e
 
-echo "Waiting for backend to be ready..."
-sleep 5
+echo "Starting postgres, redis, minio..."
+docker compose up -d --wait postgres redis
+docker compose up -d minio minio-init minio-policy
 
 echo "Running database migrations..."
-docker exec konnect-backend npm run migrate
+npm run migrate --prefix backend
 
 echo "Seeding database..."
-docker exec konnect-backend npm run seed
+npm run seed --prefix backend
 
-echo "Database initialization complete!"
+echo "Database initialization complete."
+
