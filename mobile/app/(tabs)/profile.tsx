@@ -9,7 +9,8 @@ import { ThemeToggle } from '../../src/components/ThemeToggle';
 
 const LINKS = [
   { href: '/verify', label: 'Verify your identity', help: 'Needed to follow people and comment' },
-  { href: '/profile-edit', label: 'Skills, gear and availability', help: 'What producers see when they match crew' },
+  { href: '/profile-edit', label: 'Photos, video, skills and gear', help: 'Three photos and a 60-second video, plus what producers match on' },
+  { href: '/settings', label: 'Settings and activity', help: 'Activity tracking is off unless you turn it on' },
   { href: '/crewcalls', label: 'Crew calls', help: 'Browse open calls or post your own' },
   { href: '/applications', label: 'My applications', help: 'Where each application stands' },
   { href: '/teams', label: 'My teams', help: 'Crew lists and team chat' },

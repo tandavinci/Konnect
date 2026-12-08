@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { View, Text, FlatList, RefreshControl, TouchableOpacity } from 'react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { View, Text, FlatList, RefreshControl, TouchableOpacity, ViewToken } from 'react-native';
 import { useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { api, FeedFilter, FeedItem } from '../../src/lib/api';
@@ -12,7 +12,8 @@ import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
 import { Button, Segmented } from '../../src/components/form';
 import { PostCard } from '../../src/components/feed/PostCard';
-import { CrewCallCard, PersonCard } from '../../src/components/feed/Cards';
+import { CrewCallCard, PersonCard, SponsoredCard } from '../../src/components/feed/Cards';
+import { flush, setTrackingConsent, track, updateVisiblePosts } from '../../src/lib/activity';
 
 const FILTERS: { value: FeedFilter; label: string }[] = [
   { value: 'for_you', label: 'For you' },
@@ -82,6 +83,16 @@ export default function FeedScreen() {
   }, []);
 
   useEffect(() => { load(filter); }, [filter, load]);
+  // Tracking stays off unless Settings > Activity turned it on; read live each time the feed opens.
+  useEffect(() => {
+    api.getSettings().then((s: { tracking_consent: boolean }) => setTrackingConsent(s.tracking_consent)).catch(() => setTrackingConsent(false));
+    return () => { updateVisiblePosts([]); void flush(); };
+  }, []);
+  // A post counts as seen once it is half on screen for 500 ms. Ignored entirely while tracking is off.
+  const viewability = useRef({ itemVisiblePercentThreshold: 50, minimumViewTime: 500 }).current;
+  const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    updateVisiblePosts(viewableItems.map((v) => v.item as FeedItem).filter((i) => i?.type === 'post').map((i) => i.id));
+  }).current;
 
   const loadMore = useCallback(async () => {
     if (!cursor || loadingMore) return;
@@ -103,7 +114,9 @@ export default function FeedScreen() {
   }, [cursor, filter, loadingMore]);
 
   async function hide(item: FeedItem) {
+    if (item.type === 'ad') return;
     setItems((prev) => prev.filter((i) => !(i.type === item.type && i.id === item.id)));
+    track('hide', item.type === 'post' ? 'post' : item.type === 'call' ? 'crew_call' : 'profile', item.id);
     try {
       await api.hideFeedItem(item.type, item.id);
     } catch {
@@ -115,6 +128,7 @@ export default function FeedScreen() {
     if (item.type === 'post') {
       return <PostCard reason={item.reason} data={item.data} onHide={() => hide(item)} onDeleted={() => setItems((p) => p.filter((i) => i.id !== item.id))} />;
     }
+    if (item.type === 'ad') return <SponsoredCard data={item.data} />;
     if (item.type === 'person') return <PersonCard reason={item.reason} data={item.data} onHide={() => hide(item)} />;
     return <CrewCallCard reason={item.reason} data={item.data} onHide={() => hide(item)} />;
   };
@@ -161,6 +175,8 @@ export default function FeedScreen() {
           renderItem={renderItem}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(filter, 'refresh'); }} tintColor={colors.primary} />}
           onEndReached={loadMore}
+          viewabilityConfig={viewability}
+          onViewableItemsChanged={onViewable}
           onEndReachedThreshold={0.5}
           ListEmptyComponent={
             <EmptyState

@@ -1,3 +1,4 @@
+import { track } from '../../lib/activity';
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -39,6 +40,7 @@ export function CommentSection({ postId, authorId, onCount }: { postId: string; 
     setActionError(null);
     try {
       await api.addPostComment(postId, draft.trim());
+      track('comment', 'post', postId);
       setDraft('');
       await load();
     } catch (err) {

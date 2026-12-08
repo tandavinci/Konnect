@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, Text, TouchableOpacity, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
-import { CallCardData, FeedReason, PersonCardData } from '../../lib/api';
+import { AdCardData, CallCardData, FeedReason, PersonCardData } from '../../lib/api';
+import { track } from '../../lib/activity';
 import { shortDate } from '../../lib/dates';
 import { Fonts, FontSize, Spacing } from '../../constants/theme';
 import { makeStyles } from '../../constants/makeStyles';
@@ -50,6 +51,27 @@ export function CrewCallCard({ reason, data, onHide }: { reason: FeedReason; dat
   );
 }
 
+/** House ad. Always labelled "Sponsored" in plain text; no accent colour and no hide action. */
+export function SponsoredCard({ data }: { data: AdCardData }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.item} accessibilityLabel={`Sponsored: ${data.headline}`}>
+      <Text style={styles.sponsored}>SPONSORED</Text>
+      <Text style={styles.meta}>{data.advertiser_name}</Text>
+      <Text style={styles.headline}>{data.headline}</Text>
+      <Text style={styles.meta}>{data.body}</Text>
+      <View style={styles.actions}>
+        <TouchableOpacity
+          accessibilityRole="link"
+          onPress={() => { track('ad_click', 'ad', data.id); Linking.openURL(data.cta_url); }}
+        >
+          <Text style={styles.link}>{data.cta_label}</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
 export const useStyles = makeStyles((c) => ({
   item: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.lg, borderBottomWidth: 1, borderBottomColor: c.border },
   reason: { fontFamily: Fonts.ui, fontSize: 12, color: c.textMuted, marginBottom: 4 },
@@ -59,4 +81,6 @@ export const useStyles = makeStyles((c) => ({
   actions: { flexDirection: 'row', gap: Spacing.lg, marginTop: Spacing.md },
   link: { fontFamily: Fonts.uiBold, fontSize: FontSize.sm, color: c.link },
   muted: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted },
+  sponsored: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.textMuted, marginBottom: 2 },
+  headline: { fontFamily: Fonts.uiBold, fontSize: FontSize.md, color: c.text, marginTop: 4 },
 }));

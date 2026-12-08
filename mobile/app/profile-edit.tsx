@@ -11,6 +11,7 @@ import { ScreenHeader } from '../src/components/ScreenHeader';
 import { Button, Chip, Field, Label, SectionTitle, Segmented } from '../src/components/form';
 import { InterestsSection } from '../src/components/InterestsSection';
 import { LinksSection } from '../src/components/LinksSection';
+import { MediaSection } from '../src/components/MediaSection';
 import { addDays, isoDate, isValidIsoDate, shortDate } from '../src/lib/dates';
 
 const SKILL_CATEGORIES = [
@@ -93,6 +94,7 @@ export default function ProfileEditScreen() {
         </View>
 
 
+        <MediaSection />
         <InterestsSection />
         <LinksSection />
         <View style={styles.section}>

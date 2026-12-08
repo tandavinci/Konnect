@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { api, FeedReason, Post } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { timeAgo } from '../../lib/time';
+import { track } from '../../lib/activity';
 import { Field, Button } from '../form';
 import { errorText } from '../ErrorState';
 import { CommentSection } from './CommentSection';
@@ -35,6 +36,7 @@ export function PostCard({ reason, data, onHide, onDeleted }: { reason: FeedReas
       const next = was ? await api.unreactToPost(data.id) : await api.reactToPost(data.id);
       setReacted(next.reacted);
       setReactions(next.reaction_count);
+      if (!was) track('react', 'post', data.id);
     } catch (err) {
       setReacted(was);
       setReactions((n) => n + (was ? 1 : -1));
@@ -45,6 +47,7 @@ export function PostCard({ reason, data, onHide, onDeleted }: { reason: FeedReas
   async function sendReport() {
     try {
       await api.reportPost(data.id, reason2.trim());
+      track('report', 'post', data.id);
       setReporting(false);
       setReported(true);
     } catch (err) {

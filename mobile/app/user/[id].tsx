@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { api, ProfileLink } from '../../src/lib/api';
+import { api, MediaItem, ProfileLink } from '../../src/lib/api';
 import { ProfileLinks } from '../../src/components/ProfileLinks';
+import { ProfileMedia } from '../../src/components/ProfileMedia';
 import { useAuth } from '../../src/context/AuthContext';
 import { Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
 import { makeStyles } from '../../src/constants/makeStyles';
@@ -19,6 +20,7 @@ interface Profile {
   follower_count: number;
   following_count: number;
   links: ProfileLink[];
+  media: MediaItem[];
   bio: string | null;
   primary_craft: string | null;
   secondary_craft: string | null;
@@ -143,6 +145,10 @@ export default function UserProfileScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>ABOUT</Text>
         <Text style={profile.bio ? styles.bioText : styles.muted}>{profile.bio || 'No bio yet.'}</Text>
+      </View>
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>PHOTOS AND VIDEO</Text>
+        <ProfileMedia media={profile.media ?? []} />
       </View>
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>LINKS</Text>

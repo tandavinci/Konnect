@@ -123,8 +123,23 @@ export interface CallCardData {
   day_rate: string | null; urgency: Urgency; application_count: number;
 }
 export interface FeedReason { code: string; text: string }
+export interface AdCardData {
+  id: string; advertiser_name: string; headline: string; body: string; media_url: string | null;
+  cta_label: string; cta_url: string; label: 'Sponsored';
+}
+export interface MediaItem {
+  slot: number; kind: 'still' | 'video'; url: string; thumb_url: string | null; poster_url: string | null;
+  mime: string; width: number | null; height: number | null; duration_ms: number | null;
+}
+export interface VideoUploadTicket { key: string; upload: { url: string; fields: Record<string, string> }; max_bytes: number; expires_in: number }
+export type ActivityEventType =
+  | 'react' | 'comment' | 'apply' | 'hide' | 'report' | 'message_start' | 'ad_click' | 'impression' | 'dwell' | 'skip';
+export interface ActivityEvent {
+  id: string; type: ActivityEventType; target_type: 'post' | 'profile' | 'crew_call' | 'ad' | 'job'; target_id: string; value?: number;
+}
 export type FeedItem =
   | { type: 'post'; id: string; reason: FeedReason; data: Post }
+  | { type: 'ad'; id: string; reason: FeedReason; data: AdCardData }
   | { type: 'person'; id: string; reason: FeedReason; data: PersonCardData }
   | { type: 'call'; id: string; reason: FeedReason; data: CallCardData };
 export type FeedFilter = 'for_you' | 'following' | 'rising' | 'nearby';
@@ -355,6 +370,40 @@ class ApiClient {
     return this.request<FeedPage>('/feed', { params });
   }
 
+  // Profile media: slots 1-3 photos, slot 4 video
+  async getMyMedia() {
+    return this.request<MediaItem[]>('/profile-media');
+  }
+  async uploadStill(slot: number, uri: string, mime?: string) {
+    const token = await getAccessToken();
+    const form = new FormData();
+    const name = uri.split('/').pop() || `photo-${slot}.jpg`;
+    const ext = (name.split('.').pop() || 'jpg').toLowerCase().replace('jpg', 'jpeg');
+    form.append('file', { uri, name, type: mime || `image/${ext}` } as any);
+    const res = await fetch(`/api/v1/profile-media/stills/${slot}`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+    const data = await res.json();
+    if (!res.ok) throw new ApiError(res.status, data.error?.message || 'Upload failed', data.error?.code);
+    return data.data as MediaItem;
+  }
+  async deleteMedia(slot: number) {
+    return this.request<{ removed: boolean }>(`/profile-media/${slot}`, { method: 'DELETE' });
+  }
+  async startVideoUpload(mime: string, bytes: number) {
+    return this.request<VideoUploadTicket>('/profile-media/video/init', { method: 'POST', body: { mime, bytes } });
+  }
+  async completeVideoUpload(key: string) {
+    return this.request<MediaItem>('/profile-media/video/complete', { method: 'POST', body: { key } });
+  }
+  // Activity
+  async sendEvents(events: ActivityEvent[]) {
+    return this.request<{ accepted: number; dropped: number }>('/events', { method: 'POST', body: { events } });
+  }
+  async resetRecommendations() {
+    return this.request<{ reset: boolean }>('/settings/activity/reset', { method: 'POST' });
+  }
+  async deleteActivityData() {
+    return this.request<{ events_deleted: number }>('/settings/activity', { method: 'DELETE' });
+  }
   async hideFeedItem(type: 'post' | 'person' | 'call', id: string) {
     return this.request<{ hidden: boolean }>('/feed/hide', { method: 'POST', body: { type, id } });
   }

@@ -1,3 +1,4 @@
+import { track } from '../../src/lib/activity';
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -110,6 +111,7 @@ export default function CrewCallDetailScreen() {
     setCall((c: any) => (c ? { ...c, application_count: (c.application_count || 0) + 1 } : c));
     try {
       await api.applyToCrewCall(id!, dayRate || undefined, note || undefined);
+      track('apply', 'crew_call', id!);
     } catch (err: any) {
       setApplied(false);
       setShowApplyForm(true);
