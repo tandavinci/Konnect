@@ -5,3 +5,8 @@ out/
 .env*.local
 *.log
 tsconfig.tsbuildinfo
+
+# Playwright
+e2e/.auth/
+test-results/
+playwright-report/
