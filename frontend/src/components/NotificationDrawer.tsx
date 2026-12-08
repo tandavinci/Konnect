@@ -5,22 +5,39 @@ import Icon, { IconName } from './Icon';
 import { SkeletonRows } from './Skeleton';
 import ErrorState from './ErrorState';
 
+export type NotificationType =
+  | 'rave_received'
+  | 'comment_on_job'
+  | 'message_received'
+  | 'CREW_CALL_INVITE'
+  | 'CREW_CALL_APPLICATION'
+  | 'CREW_CALL_ACCEPTED'
+  | 'CREW_CALL_REJECTED'
+  | 'TEAM_FORMED'
+  | 'TEAM_MEMBER_ADDED';
+
 export interface Notification {
   id: string;
-  type?: string;
+  type?: NotificationType;
   title: string;
   body?: string | null;
   read_at?: string | null;
   created_at: string;
 }
 
-function iconFor(type?: string): IconName {
-  const t = (type || '').toLowerCase();
-  if (t.includes('rave')) return 'heart';
-  if (t.includes('comment') || t.includes('pitch') || t.includes('application')) return 'briefcase';
-  if (t.includes('message')) return 'mail';
-  if (t.includes('crew') || t.includes('team')) return 'users';
-  return 'bell';
+function iconFor(type?: NotificationType): IconName {
+  switch (type) {
+    case 'rave_received': return 'heart';
+    case 'comment_on_job':
+    case 'CREW_CALL_APPLICATION': return 'briefcase';
+    case 'message_received': return 'mail';
+    case 'CREW_CALL_INVITE':
+    case 'CREW_CALL_ACCEPTED':
+    case 'CREW_CALL_REJECTED':
+    case 'TEAM_FORMED':
+    case 'TEAM_MEMBER_ADDED': return 'users';
+    default: return 'bell';
+  }
 }
 
 interface Props {

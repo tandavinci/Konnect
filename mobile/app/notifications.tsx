@@ -9,9 +9,20 @@ import { ErrorState, errorText } from '../src/components/ErrorState';
 import { ListRow } from '../src/components/ListRow';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 
+export type NotificationType =
+  | 'rave_received'
+  | 'comment_on_job'
+  | 'message_received'
+  | 'CREW_CALL_INVITE'
+  | 'CREW_CALL_APPLICATION'
+  | 'CREW_CALL_ACCEPTED'
+  | 'CREW_CALL_REJECTED'
+  | 'TEAM_FORMED'
+  | 'TEAM_MEMBER_ADDED';
+
 interface Notification {
   id: string;
-  type: string;
+  type: NotificationType;
   title: string;
   body: string | null;
   data: any;
@@ -19,11 +30,17 @@ interface Notification {
   created_at: string;
 }
 
-function iconFor(type: string): keyof typeof Ionicons.glyphMap {
+function iconFor(type: NotificationType): keyof typeof Ionicons.glyphMap {
   switch (type) {
     case 'rave_received': return 'heart-outline';
     case 'comment_on_job': return 'chatbubble-outline';
     case 'message_received': return 'mail-outline';
+    case 'CREW_CALL_INVITE': return 'megaphone-outline';
+    case 'CREW_CALL_APPLICATION': return 'person-add-outline';
+    case 'CREW_CALL_ACCEPTED': return 'checkmark-circle-outline';
+    case 'CREW_CALL_REJECTED': return 'close-circle-outline';
+    case 'TEAM_FORMED':
+    case 'TEAM_MEMBER_ADDED': return 'people-outline';
     default: return 'notifications-outline';
   }
 }
