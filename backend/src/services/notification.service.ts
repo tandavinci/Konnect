@@ -1,5 +1,6 @@
 import { query } from '../config/database';
 import { PaginationParams } from '../utils/pagination';
+import { pushService } from './push.service';
 
 // Lazy import to avoid circular dependency with socket server
 let _getIO: (() => import('socket.io').Server) | null = null;
@@ -21,6 +22,16 @@ export type NotificationType =
   | 'CREW_CALL_REJECTED'     // your application was declined
   | 'TEAM_FORMED'            // you are on a newly formed team
   | 'TEAM_MEMBER_ADDED';     // you were added to an existing team
+
+// Types that also go out as an Expo push so closed apps get the alert.
+const PUSH_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
+  'CREW_CALL_INVITE',
+  'CREW_CALL_APPLICATION',
+  'CREW_CALL_ACCEPTED',
+  'CREW_CALL_REJECTED',
+  'TEAM_FORMED',
+  'TEAM_MEMBER_ADDED',
+]);
 
 interface CreateNotificationParams {
   userId: string;
@@ -52,6 +63,16 @@ export class NotificationService {
       io.to(`user:${userId}`).emit('notification', notification);
     } catch {
       // Socket not initialized (e.g., during tests) — skip
+    }
+
+    if (PUSH_TYPES.has(type)) {
+      // Fire and forget: pushService records failures in push_deliveries and never throws
+      void pushService.sendToUser(userId, {
+        title,
+        body,
+        notificationId: notification.id,
+        data: { ...(data || {}), type },
+      });
     }
 
     return notification;

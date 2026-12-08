@@ -1,6 +1,8 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { authenticate } from '../middleware';
+import { authenticate, validate } from '../middleware';
 import { notificationService } from '../services/notification.service';
+import { pushService } from '../services/push.service';
+import { registerPushTokenSchema, removePushTokenSchema } from '../validators/notification.validators';
 import { success } from '../utils/response';
 import { parsePagination, paginatedResponse } from '../utils/pagination';
 
@@ -69,6 +71,42 @@ router.post(
     try {
       await notificationService.markAllAsRead(req.user!.userId);
       return success(res, { success: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/notifications/token
+ * Register (or refresh) this device's Expo push token for the current user.
+ */
+router.post(
+  '/token',
+  authenticate,
+  validate(registerPushTokenSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const saved = await pushService.registerToken(req.user!.userId, req.body.token, req.body.platform);
+      return success(res, saved);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * DELETE /api/v1/notifications/token
+ * Unregister this device's push token (called on logout).
+ */
+router.delete(
+  '/token',
+  authenticate,
+  validate(removePushTokenSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const removed = await pushService.removeToken(req.user!.userId, req.body.token);
+      return success(res, { removed });
     } catch (err) {
       next(err);
     }
