@@ -58,6 +58,17 @@ export class LocationService {
   }
 
   /**
+   * Live location opt-out: clear the stored GPS point, keep the home city.
+   */
+  async clearLiveLocation(userId: string) {
+    await query(
+      `UPDATE user_locations SET live_coordinates = NULL, last_updated_at = NOW() WHERE user_id = $1`,
+      [userId]
+    );
+    return { cleared: true };
+  }
+
+  /**
    * Find nearby filmmakers using PostGIS ST_DWithin.
    * Returns users within radius_km of given coordinates, sorted by distance.
    */

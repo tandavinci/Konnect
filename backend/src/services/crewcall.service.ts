@@ -478,6 +478,80 @@ export class CrewCallService {
     );
     return result.rows;
   }
+
+  /**
+   * Edit an OPEN crew call. Only the poster can edit; only keys that are sent change.
+   * Column names come from a fixed list, values are bound parameters.
+   */
+  async updateCrewCall(userId: string, crewCallId: string, data: Record<string, any>) {
+    const existing = await query(`SELECT poster_id, status, start_date, end_date FROM crew_calls WHERE id = $1`, [crewCallId]);
+    if (existing.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
+    const row = existing.rows[0];
+    if (row.poster_id !== userId) throw new AppError(403, 'Only the person who posted this crew call can edit it.', 'FORBIDDEN');
+    if (row.status !== 'OPEN') throw new AppError(400, 'This crew call is closed, so it can\'t be edited.', 'CREW_CALL_CLOSED');
+
+    const iso = (d: Date | string) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+    const start = data.start_date ?? iso(row.start_date);
+    const end = data.end_date ?? iso(row.end_date);
+    if (start > end) throw new AppError(400, 'The end date can\'t be before the start date.', 'VALIDATION_ERROR');
+
+    const sets: string[] = [];
+    const values: any[] = [crewCallId];
+    const add = (column: string, value: any, cast = '') => {
+      values.push(value);
+      sets.push(`${column} = $${values.length}${cast}`);
+    };
+    const plain = ['title', 'description', 'target_craft_id', 'required_skills', 'required_equipment',
+      'location_city', 'location_state', 'radius_km', 'day_rate', 'budget_notes', 'urgency'];
+    for (const column of plain) {
+      if (data[column] !== undefined) add(column, data[column]);
+    }
+    if (data.start_date !== undefined) add('start_date', data.start_date, '::date');
+    if (data.end_date !== undefined) {
+      add('end_date', data.end_date, '::date');
+      values.push(data.end_date);
+      sets.push(`expires_at = ($${values.length}::date + interval '1 day')`);
+    }
+    if (data.latitude != null && data.longitude != null) {
+      values.push(data.longitude, data.latitude);
+      sets.push(
+        `location_coordinates = ST_SetSRID(ST_MakePoint($${values.length - 1}::float8, $${values.length}::float8), 4326)::geography`
+      );
+    }
+    if (sets.length === 0) throw new AppError(400, 'Nothing to change.', 'VALIDATION_ERROR');
+
+    await query(`UPDATE crew_calls SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, values);
+    return this.getCrewCallById(crewCallId);
+  }
+
+  /**
+   * Cancel an OPEN crew call and mark its pending applications withdrawn.
+   */
+  async cancelCrewCall(userId: string, crewCallId: string) {
+    return withTransaction(async (client) => {
+      const existing = await client.query(`SELECT poster_id, status FROM crew_calls WHERE id = $1 FOR UPDATE`, [crewCallId]);
+      if (existing.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
+      if (existing.rows[0].poster_id !== userId) {
+        throw new AppError(403, 'Only the person who posted this crew call can cancel it.', 'FORBIDDEN');
+      }
+      if (existing.rows[0].status !== 'OPEN') {
+        throw new AppError(409, 'This crew call is already closed.', 'CREW_CALL_CLOSED');
+      }
+      await client.query(`UPDATE crew_calls SET status = 'CANCELLED', updated_at = NOW() WHERE id = $1`, [crewCallId]);
+      await client.query(
+        `UPDATE crew_call_applications SET status = 'withdrawn', responded_at = NOW()
+         WHERE crew_call_id = $1 AND status = 'pending'`,
+        [crewCallId]
+      );
+      return { id: crewCallId, status: 'CANCELLED' };
+    });
+  }
+
+  async removeAvailability(userId: string, availabilityId: string) {
+    const result = await query(`DELETE FROM user_availability WHERE id = $1 AND user_id = $2`, [availabilityId, userId]);
+    if ((result.rowCount ?? 0) === 0) throw new AppError(404, 'We couldn\'t find that availability entry.', 'NOT_FOUND');
+    return { removed: true };
+  }
 }
 
 export const crewCallService = new CrewCallService();

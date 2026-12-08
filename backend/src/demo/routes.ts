@@ -207,6 +207,10 @@ router.put('/location/live', (req: Request, res: Response) => {
   res.json({ data: { latitude: req.body.latitude, longitude: req.body.longitude, last_updated_at: new Date().toISOString() } });
 });
 
+router.delete('/location/live', (_req: Request, res: Response) => {
+  res.json({ data: { cleared: true } });
+});
+
 router.get('/location/me', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
   if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
@@ -237,6 +241,13 @@ router.get('/profiles/:userId', (req: Request, res: Response) => {
   if (!user) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'We couldn\'t find that profile.' } });
   const { password_hash, ...safeUser } = user;
   res.json({ data: { ...safeUser, portfolio_urls: [], secondary_craft: null } });
+});
+
+router.put('/profiles/me', (req: Request, res: Response) => {
+  const user = getUserFromToken(req);
+  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
+  const { password_hash, ...safeUser } = user;
+  res.json({ data: { ...safeUser, ...req.body } });
 });
 
 router.put('/profiles', (req: Request, res: Response) => {
@@ -276,6 +287,14 @@ router.get('/chat/rooms/:roomId/messages', (req: Request, res: Response) => {
 // ===== NOTIFICATIONS =====
 router.get('/notifications', (req: Request, res: Response) => {
   res.json({ data: { data: demoNotifications, pagination: { page: 1, limit: 20, total: demoNotifications.length, totalPages: 1 } } });
+});
+
+router.post('/notifications/token', (req: Request, res: Response) => {
+  res.json({ data: { id: 'demo-token', token: req.body.token, platform: req.body.platform || 'android', updated_at: new Date().toISOString() } });
+});
+
+router.delete('/notifications/token', (_req: Request, res: Response) => {
+  res.json({ data: { removed: true } });
 });
 
 router.get('/notifications/unread-count', (_req: Request, res: Response) => {

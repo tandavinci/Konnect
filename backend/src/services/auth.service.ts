@@ -196,6 +196,7 @@ export class AuthService {
     const result = await query(
       `SELECT u.id, u.email, u.full_name, u.account_tier, u.total_raves, u.created_at,
               up.bio, up.headshot_url, up.portfolio_urls,
+              up.primary_craft_id, up.secondary_craft_id,
               ct.craft_name AS primary_craft, ct.department AS primary_department,
               ul.home_city, ul.home_state
        FROM users u

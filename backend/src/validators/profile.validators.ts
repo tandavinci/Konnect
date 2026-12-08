@@ -34,3 +34,20 @@ export const skillIdParamsSchema = z.object({
 export const equipmentIdParamsSchema = z.object({
   equipmentId: z.string().uuid('Invalid equipment ID'),
 });
+
+export const updateMyProfileSchema = z
+  .object({
+    primary_craft_id: z.number().int().positive().optional(),
+    secondary_craft_id: z.number().int().positive().nullable().optional(),
+    bio: z.string().trim().max(2000).nullable().optional(),
+    home_city: z.string().trim().min(2).max(100).optional(),
+    home_state: z.string().trim().min(2).max(100).optional(),
+    portfolio_urls: z.array(z.string().trim().url().max(500)).max(30).optional(),
+  })
+  .refine((d) => (d.home_city === undefined) === (d.home_state === undefined), {
+    message: 'Send home_city and home_state together',
+    path: ['home_city'],
+  });
+export const availabilityIdParamsSchema = z.object({
+  availabilityId: z.string().uuid('Invalid availability ID'),
+});

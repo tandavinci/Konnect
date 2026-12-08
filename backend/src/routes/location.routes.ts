@@ -50,6 +50,22 @@ router.put(
 );
 
 /**
+ * DELETE /api/v1/location/live
+ * Opt out of live discovery: clears stored GPS coordinates.
+ */
+router.delete(
+  '/live',
+  authenticate,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      return success(res, await locationService.clearLiveLocation(req.user!.userId));
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * GET /api/v1/location/me
  * Get current user's location info.
  */

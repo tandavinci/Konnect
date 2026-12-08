@@ -10,6 +10,7 @@ import {
   applicationIdParamsSchema,
   applyToCrewCallSchema,
   respondToApplicationSchema,
+  updateCrewCallSchema,
 } from '../validators/crewcall.validators';
 import {
   addSkillSchema,
@@ -17,6 +18,7 @@ import {
   setAvailabilitySchema,
   skillIdParamsSchema,
   equipmentIdParamsSchema,
+  availabilityIdParamsSchema,
 } from '../validators/profile.validators';
 
 const router = Router();
@@ -225,6 +227,36 @@ router.get('/:id/applications', authenticate, validate(uuidIdParamsSchema, 'para
   try {
     const applications = await crewCallService.getApplications(req.params.id, req.user!.userId);
     return success(res, applications);
+  } catch (err) { next(err); }
+});
+
+/**
+ * DELETE /api/v1/crew-calls/profile/availability/:availabilityId
+ * Remove one availability entry.
+ */
+router.delete('/profile/availability/:availabilityId', authenticate, validate(availabilityIdParamsSchema, 'params'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    return success(res, await crewCallService.removeAvailability(req.user!.userId, req.params.availabilityId));
+  } catch (err) { next(err); }
+});
+
+/**
+ * PUT /api/v1/crew-calls/:id
+ * Edit an open crew call (poster only).
+ */
+router.put('/:id', authenticate, validate(uuidIdParamsSchema, 'params'), validate(updateCrewCallSchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    return success(res, await crewCallService.updateCrewCall(req.user!.userId, req.params.id, req.body));
+  } catch (err) { next(err); }
+});
+
+/**
+ * DELETE /api/v1/crew-calls/:id
+ * Cancel an open crew call (poster only).
+ */
+router.delete('/:id', authenticate, validate(uuidIdParamsSchema, 'params'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    return success(res, await crewCallService.cancelCrewCall(req.user!.userId, req.params.id));
   } catch (err) { next(err); }
 });
 

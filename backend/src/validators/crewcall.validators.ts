@@ -58,3 +58,30 @@ export const applyToCrewCallSchema = z.object({
 export const respondToApplicationSchema = z.object({
   accept: z.boolean({ required_error: 'Say whether to accept or decline', invalid_type_error: 'accept must be true or false' }),
 });
+
+export const updateCrewCallSchema = z
+  .object({
+    title: z.string().trim().min(3).max(255).optional(),
+    description: z.string().max(5000).optional(),
+    target_craft_id: z.number().int().positive().optional(),
+    required_skills: tagList.optional(),
+    required_equipment: tagList.optional(),
+    start_date: isoDate.optional(),
+    end_date: isoDate.optional(),
+    location_city: z.string().trim().max(100).optional(),
+    location_state: z.string().trim().max(100).optional(),
+    latitude: z.number().min(-90).max(90).optional(),
+    longitude: z.number().min(-180).max(180).optional(),
+    radius_km: z.number().int().min(1).max(500).optional(),
+    day_rate: z.string().trim().max(100).optional(),
+    budget_notes: z.string().max(2000).optional(),
+    urgency: z.enum(['urgent', 'normal', 'planned']).optional(),
+  })
+  .refine((d) => !d.start_date || !d.end_date || d.start_date <= d.end_date, {
+    message: 'The end date can\'t be before the start date',
+    path: ['end_date'],
+  })
+  .refine((d) => (d.latitude === undefined) === (d.longitude === undefined), {
+    message: 'Send both latitude and longitude, or neither',
+    path: ['latitude'],
+  });
