@@ -656,3 +656,10 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Team page: crew list beside the chat */
+@media (max-width: 768px) {
+  .team-layout {
+    grid-template-columns: 1fr !important;
+  }
+}
