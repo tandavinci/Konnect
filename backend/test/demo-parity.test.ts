@@ -1,0 +1,227 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+import bcrypt from 'bcryptjs';
+import { randomUUID } from 'crypto';
+import demoRoutes from '../src/demo/routes';
+import { errorHandler } from '../src/middleware';
+import { API, app as realApp, closeAll, createUser, day, eventually, query, resetAll, setAvailable, tokenFor } from './helpers';
+
+/**
+ * Runs one scripted session against the real API (Postgres, Redis) and against the
+ * demo router, then compares the shape of every response: same keys, same value
+ * types, same status. Values differ (ids, names, dates) and are not compared.
+ * A null on either side is treated as "any type", since real rows hold nulls the
+ * demo data may fill in, and the other way round.
+ */
+
+type Shape = string | Shape[] | { [key: string]: Shape };
+
+function shapeOf(value: unknown): Shape {
+  if (value === null || value === undefined) return 'null';
+  if (Array.isArray(value)) return value.length === 0 ? ['empty'] : [shapeOf(value[0])];
+  if (typeof value === 'object') {
+    const out: { [key: string]: Shape } = {};
+    for (const key of Object.keys(value as object).sort()) out[key] = shapeOf((value as any)[key]);
+    return out;
+  }
+  return typeof value;
+}
+
+function diff(real: Shape, demo: Shape, path: string, out: string[]): void {
+  if (real === 'null' || demo === 'null') return;
+  if (Array.isArray(real) || Array.isArray(demo)) {
+    if (!Array.isArray(real) || !Array.isArray(demo)) {
+      out.push(`${path}: real is ${JSON.stringify(real)}, demo is ${JSON.stringify(demo)}`);
+      return;
+    }
+    if (real[0] === 'empty' || demo[0] === 'empty') return;
+    diff(real[0], demo[0], `${path}[]`, out);
+    return;
+  }
+  if (typeof real === 'object' && typeof demo === 'object') {
+    for (const key of new Set([...Object.keys(real), ...Object.keys(demo)])) {
+      if (!(key in real)) out.push(`${path}.${key}: only in demo`);
+      else if (!(key in demo)) out.push(`${path}.${key}: only in real`);
+      else diff(real[key], demo[key], `${path}.${key}`, out);
+    }
+    return;
+  }
+  if (real !== demo) out.push(`${path}: real is ${JSON.stringify(real)}, demo is ${JSON.stringify(demo)}`);
+}
+
+interface Recorded { status: number; shape: Shape }
+type Send = (method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string, token?: string, body?: object) => Promise<{ status: number; body: any }>;
+
+interface World {
+  send: Send;
+  directorLogin: { email: string; password: string };
+  dopLogin: { email: string; password: string };
+  zeroRavesToken: () => Promise<string>;
+  craftId: number;
+  missingId: string;
+  afterApply?: () => Promise<void>;
+  notificationsReady: (token: string) => Promise<void>;
+}
+
+async function runSession(world: World): Promise<Record<string, Recorded>> {
+  const rec: Record<string, Recorded> = {};
+  const { send } = world;
+  const keep = async (name: string, p: Promise<{ status: number; body: any }>) => {
+    const r = await p;
+    rec[name] = { status: r.status, shape: shapeOf(r.body) };
+    return r.body;
+  };
+
+  const loginD = await keep('login', send('post', '/auth/login', undefined, world.directorLogin));
+  const dopLogin = await send('post', '/auth/login', undefined, world.dopLogin);
+  const dir: string = loginD.data.access_token;
+  const dop: string = dopLogin.body.data.access_token;
+
+  await keep('me', send('get', '/auth/me', dir));
+  await keep('profile_update', send('put', '/profiles/me', dir, { bio: 'Directs shorts out of Mumbai.', primary_craft_id: world.craftId }));
+  await keep('profile_get', send('get', `/profiles/${loginD.data.user.id}`));
+
+  const job = await keep('job_create', send('post', '/jobs', dir, {
+    title: 'Editor for a two-week short', description: 'Footage is shot and synced. Rough cut in a week.',
+    target_craft_id: world.craftId, location: 'Remote', budget_range: 'Rs 50,000',
+  }));
+  await keep('jobs_list', send('get', '/jobs'));
+  await keep('job_detail', send('get', `/jobs/${job.data.id}`));
+
+  const call = await keep('crewcall_create', send('post', '/crew-calls', dir, {
+    title: 'Cinematographer for a two-day ad shoot', description: 'Studio in Andheri, 12-hour days.',
+    target_craft_id: world.craftId, required_skills: ['Natural Light'], required_equipment: ['RED Komodo'],
+    start_date: day(10), end_date: day(12), location_city: 'Mumbai', location_state: 'Maharashtra',
+    radius_km: 40, day_rate: '9000 INR', urgency: 'normal',
+  }));
+  const callId: string = call.data.id;
+  await keep('crewcall_list', send('get', '/crew-calls'));
+  await keep('crewcall_detail', send('get', `/crew-calls/${callId}`));
+  await keep('crewcall_update', send('put', `/crew-calls/${callId}`, dir, { day_rate: '9500 INR' }));
+
+  // Profile tags for the applicant (also feed the matching preview)
+  await keep('skill_add', send('post', '/crew-calls/profile/skills', dop, { skill_name: 'Gimbal Operation', category: 'technical' }));
+  await keep('skills_list', send('get', '/crew-calls/profile/skills', dop));
+  await keep('gear_add', send('post', '/crew-calls/profile/equipment', dop, { equipment_name: 'Cooke S4/i Primes', brand: 'Cooke', category: 'lens' }));
+  await keep('gear_list', send('get', '/crew-calls/profile/equipment', dop));
+  await keep('availability_add', send('post', '/crew-calls/profile/availability', dop, {
+    available_from: day(1), available_to: day(60), day_rate: '9000 INR',
+  }));
+  await keep('availability_list', send('get', '/crew-calls/profile/availability', dop));
+
+  await keep('matches', send('get', `/crew-calls/${callId}/matches`, dir));
+
+  const applied = await keep('apply', send('post', `/crew-calls/${callId}/apply`, dop, { day_rate: '9000 INR', note: 'I own the kit.' }));
+  await keep('my_applications', send('get', '/crew-calls/my/applications', dop));
+  const apps = await keep('applications', send('get', `/crew-calls/${callId}/applications`, dir));
+  await keep('respond', send('patch', `/crew-calls/applications/${applied.data.id}`, dir, { accept: true }));
+  expect(apps.data.length).toBe(1);
+
+  const team = await keep('team_from_call', send('post', '/teams/from-crew-call', dir, { crew_call_id: callId, team_name: 'Ad shoot crew' }));
+  await keep('teams_list', send('get', '/teams', dop));
+  await keep('team_detail', send('get', `/teams/${team.data.id}`, dop));
+  await keep('team_message_post', send('post', `/teams/${team.data.id}/messages`, dop, { message_text: 'Call time is 7am.' }));
+  await keep('team_messages', send('get', `/teams/${team.data.id}/messages`, dop));
+
+  await world.notificationsReady(dop);
+  await keep('notifications', send('get', '/notifications', dop));
+  await keep('unread_count', send('get', '/notifications/unread-count', dop));
+
+  await keep('err_not_found', send('get', `/crew-calls/${world.missingId}`));
+  await keep('err_validation', send('post', '/crew-calls', dir, {}));
+  await keep('err_unauthorized', send('get', '/teams'));
+  await keep('err_forbidden_matches', send('get', `/crew-calls/${callId}/matches`, dop));
+  const zero = await world.zeroRavesToken();
+  await keep('err_shield', send('post', '/jobs', zero, {
+    title: 'Gaffer needed for a short', description: 'Three shoot days in Mumbai, night interiors.', target_craft_id: world.craftId,
+  }));
+  return rec;
+}
+
+describe('demo mode matches the real API', () => {
+  let real: Record<string, Recorded>;
+  let demo: Record<string, Recorded>;
+
+  beforeAll(async () => {
+    await resetAll();
+    const [cin] = (await query(`SELECT id FROM crafts_taxonomy WHERE craft_name = 'Cinematographer'`)).rows;
+    const craftId: number = cin.id;
+
+    // Real side: two users with known passwords. The director has 8 Raves (passes the Shield Check).
+    const hash = bcrypt.hashSync('demo123456', 4);
+    const director = await createUser({ name: 'Arun Sharma', raves: 8 });
+    const dop = await createUser({ name: 'Priya Nair', tier: 1, raves: 15, craftId });
+    await query(`UPDATE users SET password_hash = $1, email = 'director@parity.test' WHERE id = $2`, [hash, director.id]);
+    await query(`UPDATE users SET password_hash = $1, email = 'dop@parity.test' WHERE id = $2`, [hash, dop.id]);
+    await setAvailable(dop.id, day(1), day(60));
+
+    const realWorld: World = {
+      send: async (method, path, token, body) => {
+        let r = (request(realApp) as any)[method](API + path);
+        if (token) r = r.set('Authorization', `Bearer ${token}`);
+        return body ? r.send(body) : r;
+      },
+      directorLogin: { email: 'director@parity.test', password: 'demo123456' },
+      dopLogin: { email: 'dop@parity.test', password: 'demo123456' },
+      zeroRavesToken: async () => (await createUser({ name: 'Newcomer' })).token,
+      craftId,
+      missingId: randomUUID(),
+      notificationsReady: async (token) => {
+        // Notifications are written after the response; wait for both
+        await eventually(async () => {
+          const r = await request(realApp).get(`${API}/notifications`).set('Authorization', `Bearer ${token}`);
+          const types = (r.body.data?.data || []).map((n: any) => n.type);
+          return types.includes('CREW_CALL_ACCEPTED') && types.includes('TEAM_FORMED');
+        });
+      },
+    };
+
+    // Demo side: the router on its own app, with the real error handler
+    const demoApp = express();
+    demoApp.use(express.json());
+    demoApp.use(API, demoRoutes);
+    demoApp.use(errorHandler);
+    const demoWorld: World = {
+      send: async (method, path, token, body) => {
+        let r = (request(demoApp) as any)[method](API + path);
+        if (token) r = r.set('Authorization', `Bearer ${token}`);
+        return body ? r.send(body) : r;
+      },
+      directorLogin: { email: 'director@demo.com', password: 'demo123456' },
+      dopLogin: { email: 'dop@demo.com', password: 'demo123456' },
+      zeroRavesToken: async () => {
+        const r = await request(demoApp).post(`${API}/auth/register`).send({
+          email: `new-${randomUUID().slice(0, 6)}@demo.com`, password: 'demo123456', full_name: 'Newcomer',
+        });
+        return r.body.data.access_token;
+      },
+      craftId: 3,
+      missingId: randomUUID(),
+      notificationsReady: async () => {},
+    };
+
+    real = await runSession(realWorld);
+    demo = await runSession(demoWorld);
+    void tokenFor;
+  });
+
+  afterAll(closeAll);
+
+  it('records the same set of steps on both sides', () => {
+    expect(Object.keys(demo).sort()).toEqual(Object.keys(real).sort());
+  });
+
+  it('returns the same status for every step', () => {
+    const mismatches = Object.keys(real)
+      .filter((k) => real[k].status !== demo[k]?.status)
+      .map((k) => `${k}: real ${real[k].status}, demo ${demo[k]?.status}`);
+    expect(mismatches).toEqual([]);
+  });
+
+  it('returns the same keys and value types for every step', () => {
+    const problems: string[] = [];
+    for (const step of Object.keys(real)) diff(real[step].shape, demo[step]?.shape ?? 'missing', step, problems);
+    expect(problems).toEqual([]);
+  });
+});

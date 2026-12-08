@@ -1,6 +1,6 @@
 /**
  * In-memory demo data for testing without PostgreSQL.
- * All endpoints return this data when DEMO_MODE=true or Postgres is unavailable.
+ * Served only when DEMO_MODE=true (npm run demo); never in production.
  */
 
 import { v4 as uuidv4 } from 'uuid';
@@ -203,6 +203,7 @@ export const demoComments = [
 export const demoNotifications = [
   {
     id: 'notif-1',
+    user_id: demoUsers[0].id,
     type: 'rave_received',
     title: 'New Rave',
     body: 'Priya Nair gave you a Rave.',
@@ -212,6 +213,7 @@ export const demoNotifications = [
   },
   {
     id: 'notif-2',
+    user_id: demoUsers[0].id,
     type: 'comment_on_job',
     title: 'New pitch on your job',
     body: 'Rahul Verma pitched on "Editor for a 15-minute short, two-week turnaround".',
@@ -221,6 +223,7 @@ export const demoNotifications = [
   },
   {
     id: 'notif-3',
+    user_id: demoUsers[1].id,
     type: 'CREW_CALL_INVITE',
     title: 'Crew call near you: Gaffer',
     body: '"Gaffer with ARRI SkyPanel S60 kit, tomorrow in Andheri" needs a Gaffer. Open it to apply with one tap.',
@@ -230,6 +233,7 @@ export const demoNotifications = [
   },
   {
     id: 'notif-4',
+    user_id: demoUsers[0].id,
     type: 'CREW_CALL_APPLICATION',
     title: 'New application on your crew call',
     body: 'Priya Nair applied for "Gaffer with ARRI SkyPanel S60 kit, tomorrow in Andheri"',
@@ -239,6 +243,7 @@ export const demoNotifications = [
   },
   {
     id: 'notif-5',
+    user_id: demoUsers[1].id,
     type: 'CREW_CALL_ACCEPTED',
     title: 'You\'re booked: Licensed drone operator, 3-day music video near Lonavala',
     body: 'You\'re confirmed for "Licensed drone operator, 3-day music video near Lonavala". The poster will be in touch with call times.',
@@ -248,6 +253,7 @@ export const demoNotifications = [
   },
   {
     id: 'notif-6',
+    user_id: demoUsers[1].id,
     type: 'CREW_CALL_REJECTED',
     title: 'Update on your application',
     body: 'They went with someone else for "Sound mixer for a 4-week feature shoot from 15 September". New calls near you will show up here.',
@@ -257,6 +263,7 @@ export const demoNotifications = [
   },
   {
     id: 'notif-7',
+    user_id: demoUsers[1].id,
     type: 'TEAM_FORMED',
     title: 'You\'re on a new team',
     body: 'You\'re on "Lonavala music video crew". Open the team to see who\'s on it.',
@@ -266,6 +273,7 @@ export const demoNotifications = [
   },
   {
     id: 'notif-8',
+    user_id: demoUsers[1].id,
     type: 'TEAM_MEMBER_ADDED',
     title: 'You\'ve been added to a team',
     body: 'You\'re on "Lonavala music video crew". Open the team to see who\'s on it.',
