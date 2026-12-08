@@ -8,6 +8,7 @@ import { useToast } from '@/components/Toast';
 import { SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
 import ErrorState from '@/components/ErrorState';
 import Link from 'next/link';
+import VerifiedBadge from '@/components/VerifiedBadge';
 
 export default function ProfilePage() {
   const { user, loading: authLoading, refreshUser } = useAuth();
@@ -80,7 +81,7 @@ export default function ProfilePage() {
   return (
     <div className="container page" style={{ maxWidth: '700px' }}>
       <header style={{ marginBottom: '28px' }}>
-        <h1>{user.full_name}</h1>
+        <h1>{user.full_name} <VerifiedBadge verified={user.verified} /></h1>
         <p className="meta" style={{ marginTop: '8px' }}>
           {user.primary_craft && <span>{user.primary_craft}</span>}
           {user.home_city && <span>{user.home_city}</span>}
@@ -107,6 +108,7 @@ export default function ProfilePage() {
       <p style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', marginTop: '24px', fontSize: '14px' }}>
         <Link href="/profile/edit">Edit skills, gear and availability</Link>
         <Link href="/onboarding">Change craft and home base</Link>
+        <Link href="/verify">{user.verified ? 'Identity verified' : 'Verify your identity'}</Link>
         <Link href="/applications">My applications</Link>
         <Link href="/teams">My teams</Link>
       </p>

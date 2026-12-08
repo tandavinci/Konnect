@@ -317,3 +317,15 @@ export const demoChatMessages = [
     created_at: new Date('2025-12-24T14:30:00').toISOString(),
   },
 ];
+
+// Same rows as migration 019: one interest per craft (ids 1..24), then genres and topics.
+const GENRES = ['Drama', 'Documentary', 'Short film', 'Music video', 'Ad film', 'Horror', 'Comedy', 'Thriller', 'Animation', 'Fashion', 'Web series', 'Indie'];
+const TOPICS = ['Gear', 'Lighting', 'Colour and grade', 'Sound design', 'Screenwriting', 'Casting', 'Behind the scenes', 'Showreels', 'Festivals', 'Budgeting', 'Student films', 'Regional cinema'];
+const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const demoInterests: { id: number; slug: string; label: string; kind: 'craft' | 'genre' | 'topic'; craft_id: number | null }[] = [
+  ...demoCrafts.map((c) => ({ id: c.id, slug: 'craft-' + slugify(c.craft_name), label: c.craft_name, kind: 'craft' as const, craft_id: c.id })),
+  ...GENRES.map((g, i) => ({ id: demoCrafts.length + 1 + i, slug: 'genre-' + slugify(g), label: g, kind: 'genre' as const, craft_id: null })),
+  ...TOPICS.map((t, i) => ({ id: demoCrafts.length + GENRES.length + 1 + i, slug: 'topic-' + slugify(t), label: t, kind: 'topic' as const, craft_id: null })),
+];
+// user id -> interest ids. Seeded demo users start with their craft plus two picks, like seed.ts.
+export const demoUserInterests = new Map<string, number[]>();

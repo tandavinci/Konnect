@@ -12,6 +12,7 @@ import crewCallRoutes from './crewcall.routes';
 import teamRoutes from './team.routes';
 import settingsRoutes from './settings.routes';
 import interestsRoutes from './interests.routes';
+import verificationRoutes from './verification.routes';
 
 const router = Router();
 
@@ -28,5 +29,6 @@ router.use('/crew-calls', crewCallRoutes);
 router.use('/teams', teamRoutes);
 router.use('/settings', settingsRoutes);
 router.use('/interests', interestsRoutes);
+router.use('/verification', verificationRoutes);
 
 export default router;

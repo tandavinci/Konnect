@@ -33,6 +33,8 @@ app.use(cors({
   credentials: true,
 }));
 
+// Vendor webhooks need the exact bytes for the signature check, so this comes before express.json.
+app.use('/api/v1/verification/webhook', express.raw({ type: '*/*', limit: '1mb' }));
 // Body parsing
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));

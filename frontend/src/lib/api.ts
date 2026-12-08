@@ -94,6 +94,15 @@ export interface UserSettings {
   tracking_consent_at: string | null;
   updated_at: string;
 }
+export interface VerificationStatus {
+  status: 'none' | 'pending' | 'verified' | 'rejected' | 'expired' | 'cancelled';
+  verified: boolean;
+  provider: string | null;
+  is_stub: boolean;
+  verified_at: string | null;
+  reason_code: string | null;
+  purpose: string;
+}
 export interface Craft { id: number; department: string; craft_name: string }
 export interface Skill { id: string; skill_name: string; category: 'technical' | 'software' | 'specialty' | 'general' }
 export interface Equipment {
@@ -258,6 +267,19 @@ class ApiClient {
   }
   async skipInterests() {
     return this.request<UserSettings>('/interests/skip', { method: 'POST' });
+  }
+  // Identity verification
+  async getVerificationStatus() {
+    return this.request<VerificationStatus>('/verification/status');
+  }
+  async startVerification() {
+    return this.request<VerificationStatus & { url: string }>('/verification/start', { method: 'POST', body: { consent: true } });
+  }
+  async completeStubVerification(outcome: 'verified' | 'rejected' = 'verified') {
+    return this.request<VerificationStatus>('/verification/stub/complete', { method: 'POST', body: { outcome } });
+  }
+  async withdrawVerification() {
+    return this.request<{ deleted: number }>('/verification', { method: 'DELETE' });
   }
   // Raves
   async giveRave(receiverId: string, context?: string) {

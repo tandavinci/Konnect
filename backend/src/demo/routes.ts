@@ -21,6 +21,9 @@ import {
   updateCrewCallSchema,
 } from '../validators/crewcall.validators';
 import { updateSettingsSchema } from '../validators/settings.validators';
+import { startVerificationSchema, stubCompleteSchema } from '../validators/verification.validators';
+import { VERIFICATION_PURPOSE } from '../services/verification.service';
+import { setInterestsSchema } from '../validators/interests.validators';
 import { addSkillSchema, addEquipmentSchema, setAvailabilitySchema, updateMyProfileSchema } from '../validators/profile.validators';
 import {
   createTeamSchema,
@@ -36,6 +39,8 @@ import {
   demoNotifications,
   demoChatRooms,
   demoChatMessages,
+  demoInterests,
+  demoUserInterests,
 } from './data';
 
 const router = Router();
@@ -116,6 +121,19 @@ function settingsFor(userId: string) {
   return s;
 }
 
+// Identity verification (test mode only in demo). Same fields as the real GET /verification/status.
+const demoVerifications = new Map<string, { status: string; verified_at: string | null; reason_code: string | null }>();
+function isVerified(userId: string): boolean {
+  return demoVerifications.get(userId)?.status === 'verified';
+}
+function verificationStatus(userId: string) {
+  const v = demoVerifications.get(userId);
+  return {
+    status: v?.status ?? 'none', verified: v?.status === 'verified', provider: 'stub', is_stub: true,
+    verified_at: v?.verified_at ?? null, reason_code: v?.reason_code ?? null, purpose: VERIFICATION_PURPOSE,
+  };
+}
+
 // Same fields as the real GET /auth/me (authService.getMe).
 function meUser(u: any) {
   const craft = demoCrafts.find((c) => c.craft_name === u.primary_craft);
@@ -123,7 +141,7 @@ function meUser(u: any) {
     ...authUser(u), bio: u.bio, headshot_url: u.headshot_url, portfolio_urls: u.portfolio_urls ?? null,
     primary_craft_id: craft?.id ?? null, secondary_craft_id: u.secondary_craft_id ?? null,
     primary_craft: u.primary_craft, primary_department: u.primary_department, home_city: u.home_city, home_state: u.home_state,
-    settings: settingsFor(u.id),
+    verified: isVerified(u.id), settings: settingsFor(u.id),
   };
 }
 
@@ -219,6 +237,67 @@ router.put('/settings', validate(updateSettingsSchema), (req: Request, res: Resp
 });
 
 // ===== RAVES =====
+// ===== VERIFICATION =====
+router.get('/verification/status', (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  res.json({ data: verificationStatus(user.id) });
+});
+router.post('/verification/start', validate(startVerificationSchema), (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  if (isVerified(user.id)) return res.status(409).json({ error: { code: 'ALREADY_VERIFIED', message: 'You are already verified.' } });
+  demoVerifications.set(user.id, { status: 'pending', verified_at: null, reason_code: null });
+  res.status(201).json({ data: { ...verificationStatus(user.id), url: '' } });
+});
+router.post('/verification/stub/complete', validate(stubCompleteSchema), (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  if (demoVerifications.get(user.id)?.status !== 'pending') {
+    return res.status(409).json({ error: { code: 'NO_PENDING_VERIFICATION', message: 'Start a verification first.' } });
+  }
+  const ok = req.body.outcome === 'verified';
+  demoVerifications.set(user.id, { status: ok ? 'verified' : 'rejected', verified_at: ok ? new Date().toISOString() : null, reason_code: ok ? null : 'stub_rejected' });
+  res.json({ data: verificationStatus(user.id) });
+});
+router.delete('/verification', (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const deleted = demoVerifications.delete(user.id) ? 1 : 0;
+  res.json({ data: { deleted } });
+});
+
+// ===== INTERESTS =====
+router.get('/interests', (_req: Request, res: Response) => {
+  res.json({ data: demoInterests });
+});
+router.get('/interests/me', (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const mine = demoUserInterests.get(user.id) ?? [];
+  res.json({ data: demoInterests.filter((i) => mine.includes(i.id)) });
+});
+router.put('/interests/me', validate(setInterestsSchema), (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const ids: number[] = Array.from(new Set<number>(req.body.interest_ids));
+  if (ids.some((id) => !demoInterests.some((i) => i.id === id))) {
+    return res.status(400).json({ error: { code: 'INVALID_INTEREST', message: 'One of those interests is not on the list.' } });
+  }
+  demoUserInterests.set(user.id, ids);
+  const s = settingsFor(user.id);
+  s.interests_completed_at = new Date().toISOString();
+  s.interests_skipped_at = null;
+  res.json({ data: { interests: demoInterests.filter((i) => ids.includes(i.id)), settings: s } });
+});
+router.post('/interests/skip', (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const s = settingsFor(user.id);
+  s.interests_skipped_at = new Date().toISOString();
+  res.json({ data: s });
+});
+
 router.get('/raves/feed', (req: Request, res: Response) => {
   const feed = demoUsers
     .filter((u) => u.total_raves > 0)
@@ -365,7 +444,7 @@ router.get('/profiles/:userId', (req: Request, res: Response) => {
     bio: user.bio, portfolio_urls: (user as any).portfolio_urls ?? null, headshot_url: user.headshot_url,
     primary_craft: user.primary_craft, primary_department: user.primary_department,
     secondary_craft: (user as any).secondary_craft ?? null, secondary_department: (user as any).secondary_department ?? null,
-    home_city: user.home_city, home_state: user.home_state,
+    home_city: user.home_city, home_state: user.home_state, verified: isVerified(user.id),
   } });
 });
 

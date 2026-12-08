@@ -8,6 +8,7 @@ import { BioEditor } from '../../src/components/BioEditor';
 import { ThemeToggle } from '../../src/components/ThemeToggle';
 
 const LINKS = [
+  { href: '/verify', label: 'Verify your identity', help: 'Needed to follow people and comment' },
   { href: '/profile-edit', label: 'Skills, gear and availability', help: 'What producers see when they match crew' },
   { href: '/crewcalls', label: 'Crew calls', help: 'Browse open calls or post your own' },
   { href: '/applications', label: 'My applications', help: 'Where each application stands' },
@@ -45,7 +46,7 @@ export default function ProfileScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.section}>
-        <Text style={styles.name}>{user.full_name}</Text>
+        <Text style={styles.name}>{user.full_name}{user.verified ? '  (Verified)' : ''}</Text>
         <Text style={styles.meta}>
           {[user.primary_craft, user.home_city ? `${user.home_city}, ${user.home_state}` : null].filter(Boolean).join(' · ')}
         </Text>

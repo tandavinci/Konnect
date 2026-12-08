@@ -9,6 +9,7 @@ import { useToast } from '@/components/Toast';
 import { SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
 import ErrorState from '@/components/ErrorState';
 import Link from 'next/link';
+import VerifiedBadge from '@/components/VerifiedBadge';
 
 interface Profile {
   id: string;
@@ -24,6 +25,7 @@ interface Profile {
   home_city: string | null;
   home_state: string | null;
   created_at: string;
+  verified: boolean;
 }
 
 function linkLabel(url: string, idx: number) {
@@ -122,7 +124,7 @@ export default function UserProfilePage() {
 
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px' }}>
         <div>
-          <h1>{profile.full_name}</h1>
+          <h1>{profile.full_name} <VerifiedBadge verified={profile.verified} /></h1>
           <p className="meta" style={{ marginTop: '8px' }}>
             {profile.primary_craft && <span>{profile.primary_craft}</span>}
             {profile.secondary_craft && <span>{profile.secondary_craft}</span>}

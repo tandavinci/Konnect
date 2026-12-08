@@ -82,6 +82,18 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   await keep('settings_get', send('get', '/settings', dir));
   await keep('settings_update', send('put', '/settings', dir, { theme: 'dark', intent: 'recruiter', tracking_consent: true }));
   await keep('err_settings_validation', send('put', '/settings', dir, { theme: 'neon' }));
+  await keep('interests_list', send('get', '/interests'));
+  await keep('interests_put', send('put', '/interests/me', dir, { interest_ids: [1, 25, 37] }));
+  await keep('interests_mine', send('get', '/interests/me', dir));
+  await keep('err_interests_validation', send('put', '/interests/me', dir, { interest_ids: [1] }));
+  await keep('interests_skip', send('post', '/interests/skip', dop));
+  await keep('verification_status_none', send('get', '/verification/status', dir));
+  await keep('err_verification_consent', send('post', '/verification/start', dir, {}));
+  await keep('err_verification_pending', send('post', '/verification/stub/complete', dir, {}));
+  await keep('verification_start', send('post', '/verification/start', dir, { consent: true }));
+  await keep('verification_complete', send('post', '/verification/stub/complete', dir, {}));
+  await keep('err_verification_again', send('post', '/verification/start', dir, { consent: true }));
+  await keep('me_verified', send('get', '/auth/me', dir));
   await keep('profile_update', send('put', '/profiles/me', dir, { bio: 'Directs shorts out of Mumbai.', primary_craft_id: world.craftId }));
   await keep('profile_get', send('get', `/profiles/${loginD.data.user.id}`));
 

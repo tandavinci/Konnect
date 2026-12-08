@@ -200,7 +200,8 @@ export class AuthService {
               up.bio, up.headshot_url, up.portfolio_urls,
               up.primary_craft_id, up.secondary_craft_id,
               ct.craft_name AS primary_craft, ct.department AS primary_department,
-              ul.home_city, ul.home_state
+              ul.home_city, ul.home_state,
+              EXISTS (SELECT 1 FROM identity_verifications iv WHERE iv.user_id = u.id AND iv.status = 'verified') AS verified
        FROM users u
        LEFT JOIN user_profiles up ON up.user_id = u.id
        LEFT JOIN crafts_taxonomy ct ON ct.id = up.primary_craft_id
