@@ -1,16 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
-import { api } from '../../src/lib/api';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { api, CrewCallApplication } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { Colors, Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
 import { SkeletonRows } from '../../src/components/Skeleton';
+import { EmptyState } from '../../src/components/EmptyState';
+import { Button } from '../../src/components/form';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 
 export default function CrewCallDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
+  const router = useRouter();
   const [call, setCall] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +23,18 @@ export default function CrewCallDetailScreen() {
   const [note, setNote] = useState('');
   const [showApplyForm, setShowApplyForm] = useState(false);
 
+  const [apps, setApps] = useState<CrewCallApplication[] | null>(null);
+  const [appsError, setAppsError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
   useEffect(() => { loadCall(); }, [id]);
+
+  // The signed-in user may resolve after the call does, so key this on both.
+  const posterId = call?.poster_id;
+  useEffect(() => {
+    if (user?.id && posterId && user.id === posterId) loadApps();
+  }, [user?.id, posterId, id]);
 
   async function loadCall() {
     try {
@@ -31,6 +45,56 @@ export default function CrewCallDetailScreen() {
       setError(errorText(err));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadApps() {
+    setAppsError(null);
+    setApps(null);
+    try {
+      setApps(await api.getCrewCallApplications(id!));
+    } catch (err) {
+      setAppsError(errorText(err));
+    }
+  }
+
+  async function respond(app: CrewCallApplication, accept: boolean) {
+    setActionError(null);
+    setBusyId(app.id);
+    try {
+      await api.respondToApplication(app.id, accept);
+      await loadApps();
+      loadCall();
+    } catch (err) {
+      setActionError(errorText(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function formTeam() {
+    setActionError(null);
+    setBusyId('team');
+    try {
+      const team: any = await api.createTeamFromCrewCall(id!, call?.title);
+      router.push(`/teams/${team.id}`);
+    } catch (err) {
+      setActionError(errorText(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function cancelCall() {
+    setActionError(null);
+    setBusyId('cancel');
+    try {
+      await api.cancelCrewCall(id!);
+      await loadCall();
+    } catch (err) {
+      setActionError(errorText(err));
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -97,6 +161,54 @@ export default function CrewCallDetailScreen() {
         </View>
       )}
 
+      {isPoster && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>APPLICANTS</Text>
+          {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
+          {appsError ? (
+            <ErrorState message={appsError} onRetry={loadApps} />
+          ) : apps === null ? (
+            <SkeletonRows count={2} />
+          ) : apps.length === 0 ? (
+            <EmptyState
+              title="No applications yet"
+              help={call.status === 'OPEN' ? 'Crew in range are notified when a call is posted. A wider radius or a clearer title brings more.' : 'This call is closed.'}
+              actionLabel={call.status === 'OPEN' ? 'Edit this call' : undefined}
+              onAction={() => router.push(`/crewcalls/edit/${id}`)}
+            />
+          ) : (
+            apps.map((a) => (
+              <View key={a.id} style={styles.applicant}>
+                <View style={styles.applicantTop}>
+                  <Text style={styles.applicantName}>{a.full_name}</Text>
+                  <Text style={[styles.status, a.status === 'accepted' && { color: Colors.success }, a.status === 'rejected' && { color: Colors.error }]}>{a.status.toUpperCase()}</Text>
+                </View>
+                <Text style={styles.applicantMeta}>
+                  {[a.craft_name, a.home_city, `${a.total_raves ?? 0} Raves`, a.day_rate ? `${a.day_rate}/day` : null].filter(Boolean).join(' · ')}
+                </Text>
+                {a.note ? <Text style={styles.applicantNote}>{a.note}</Text> : null}
+                {a.status === 'pending' && call.status === 'OPEN' && (
+                  <View style={styles.applicantActions}>
+                    <View style={{ flex: 1, marginRight: Spacing.sm }}><Button title="Accept" onPress={() => respond(a, true)} busy={busyId === a.id} /></View>
+                    <View style={{ flex: 1 }}><Button title="Decline" kind="plain" onPress={() => respond(a, false)} disabled={busyId === a.id} /></View>
+                  </View>
+                )}
+              </View>
+            ))
+          )}
+          {apps && apps.some((a) => a.status === 'accepted') && call.status === 'OPEN' && (
+            <View style={{ marginTop: Spacing.lg }}>
+              <Button title="Form team from accepted crew" onPress={formTeam} busy={busyId === 'team'} />
+            </View>
+          )}
+          {call.status === 'OPEN' && (
+            <View style={styles.posterTools}>
+              <View style={{ flex: 1, marginRight: Spacing.sm }}><Button title="Edit call" kind="plain" onPress={() => router.push(`/crewcalls/edit/${id}`)} /></View>
+              <View style={{ flex: 1 }}><Button title="Cancel call" kind="danger" onPress={cancelCall} busy={busyId === 'cancel'} /></View>
+            </View>
+          )}
+        </View>
+      )}
       {!isPoster && call.status === 'OPEN' && !applied && (
         <View style={styles.applyPanel}>
           {!showApplyForm ? (
@@ -158,5 +270,13 @@ const styles = StyleSheet.create({
   input: { fontFamily: Fonts.ui, backgroundColor: Colors.surfaceLight, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.md, padding: Spacing.md, color: Colors.textPrimary, fontSize: FontSize.md, marginBottom: Spacing.md },
   error: { fontFamily: Fonts.ui, color: Colors.error, fontSize: FontSize.sm, marginTop: Spacing.sm },
   appliedText: { fontFamily: Fonts.uiMedium, color: Colors.success, textAlign: 'center' },
+  applicant: { paddingVertical: Spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
+  applicantTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  applicantName: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: Colors.textPrimary, flex: 1 },
+  status: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.textSecondary },
+  applicantMeta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
+  applicantNote: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textPrimary, marginTop: Spacing.sm, lineHeight: 20 },
+  applicantActions: { flexDirection: 'row', marginTop: Spacing.md },
+  posterTools: { flexDirection: 'row', marginTop: Spacing.xl },
   footer: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, textAlign: 'center', marginBottom: Spacing.xxl },
 });

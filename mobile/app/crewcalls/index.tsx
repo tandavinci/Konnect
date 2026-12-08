@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, FlatList, StyleSheet, RefreshControl } from 'react-native';
+import { View, Text, FlatList, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api, CrewCall } from '../../src/lib/api';
 import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
@@ -34,7 +34,17 @@ export default function CrewCallsScreen() {
   const onRefresh = useCallback(() => { setRefreshing(true); loadCalls(); }, []);
   const retry = () => { setLoading(true); loadCalls(); };
 
-  const header = <ScreenHeader title="Crew calls" />;
+  const header = (
+    <ScreenHeader
+      title="Crew calls"
+      headerRight={() => (
+        <View style={{ flexDirection: 'row' }}>
+          <TouchableOpacity onPress={() => router.push('/applications')} style={styles.headerBtn}><Text style={styles.headerBtnText}>Applied</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/crewcalls/new')} style={styles.headerBtn}><Text style={[styles.headerBtnText, { color: Colors.primary }]}>Post</Text></TouchableOpacity>
+        </View>
+      )}
+    />
+  );
   if (loading) return <View style={styles.container}>{header}<SkeletonRows /></View>;
   if (error && calls.length === 0) return <View style={styles.container}>{header}<ErrorState message={error} onRetry={retry} /></View>;
 
@@ -66,7 +76,7 @@ export default function CrewCallsScreen() {
           </ListRow>
         )}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
-        ListEmptyComponent={<EmptyState title="No open crew calls" help="When a production needs crew on short notice, it shows up here." />}
+        ListEmptyComponent={<EmptyState title="No open crew calls" help="When a production needs crew on short notice, it shows up here." actionLabel="Post a crew call" onAction={() => router.push('/crewcalls/new')} />}
       />
     </View>
   );
@@ -74,6 +84,8 @@ export default function CrewCallsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
+  headerBtn: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs },
+  headerBtnText: { fontFamily: Fonts.uiBold, fontSize: FontSize.md, color: Colors.textPrimary },
   craft: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.primary, marginBottom: 2 },
   urgent: { color: Colors.error },
   title: { fontFamily: Fonts.displayBold, fontSize: FontSize.xl, color: Colors.textPrimary },

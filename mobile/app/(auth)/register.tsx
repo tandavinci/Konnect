@@ -27,7 +27,7 @@ export default function RegisterScreen() {
     setError(null);
     try {
       await register(email.trim(), password, fullName.trim());
-      router.replace('/(tabs)/feed');
+      router.replace('/onboarding');
     } catch (err: any) {
       setError(errorText(err));
     } finally {

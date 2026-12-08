@@ -5,6 +5,14 @@ import { useAuth } from '../../src/context/AuthContext';
 import { Colors, Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
 import { BioEditor } from '../../src/components/BioEditor';
 
+const LINKS = [
+  { href: '/profile-edit', label: 'Skills, gear and availability', help: 'What producers see when they match crew' },
+  { href: '/crewcalls', label: 'Crew calls', help: 'Browse open calls or post your own' },
+  { href: '/applications', label: 'My applications', help: 'Where each application stands' },
+  { href: '/teams', label: 'My teams', help: 'Crew lists and team chat' },
+  { href: '/onboarding', label: 'Craft and home base', help: 'Change your craft, city or live location' },
+];
+
 export default function ProfileScreen() {
   const { user, logout, refreshUser } = useAuth();
   const router = useRouter();
@@ -60,6 +68,14 @@ export default function ProfileScreen() {
         <BioEditor initialBio={user.bio || ''} onSaved={refreshUser} />
       </View>
 
+      <View style={styles.links}>
+        {LINKS.map((l) => (
+          <TouchableOpacity key={l.href} style={styles.linkRow} onPress={() => router.push(l.href as any)} activeOpacity={0.6}>
+            <Text style={styles.linkLabel}>{l.label}</Text>
+            <Text style={styles.linkHelp}>{l.help}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
       <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
         <Text style={styles.logoutText}>Log out</Text>
       </TouchableOpacity>
@@ -78,6 +94,10 @@ const styles = StyleSheet.create({
   statItem: { alignItems: 'center' },
   statValue: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: Colors.brass },
   statLabel: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: 2 },
+  links: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
+  linkRow: { paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border },
+  linkLabel: { fontFamily: Fonts.uiMedium, fontSize: FontSize.md, color: Colors.textPrimary },
+  linkHelp: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
   logoutBtn: { borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.md, padding: Spacing.lg, alignItems: 'center', margin: Spacing.lg },
   logoutText: { fontFamily: Fonts.uiMedium, color: Colors.error, fontSize: FontSize.md },
 });
