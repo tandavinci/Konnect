@@ -5,7 +5,8 @@
  *   BASE_URL=http://localhost:4000 npm run smoke
  *
  * It registers fresh users (smoke-*@smoke.local), so it needs the sign-in limit
- * (10 per 15 minutes per IP) to have room for 7 registrations. Exits 0 only if every step passes.
+ * (10 per 15 minutes per IP) to have room for 7 registrations, and the general limit
+ * (RATE_LIMIT_MAX_REQUESTS per window) to have room for about 50 requests. Exits 0 only if every step passes.
  */
 import dotenv from 'dotenv';
 dotenv.config();
@@ -48,7 +49,9 @@ async function step<T>(name: string, fn: () => Promise<T>): Promise<T> {
   } catch (err: any) {
     console.error(`  FAIL ${String(stepNo).padStart(2)}. ${name}\n       ${err.message}`);
     if (/429|RATE_LIMIT/.test(err.message)) {
-      console.error('       Sign-in limit hit. Wait 15 minutes, or clear the rl:auth:* keys in Redis, then rerun.');
+      console.error(
+        '       Rate limit hit (sign-in: rl:auth:*, or general: rl:global:*). Wait 15 minutes, or clear those keys in Redis, then rerun.',
+      );
     }
     process.exit(1);
   }
