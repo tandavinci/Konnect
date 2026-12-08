@@ -1,5 +1,150 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
+// ---- Response shapes (mirror the real API, see backend/src/services) ----
+export interface Paginated<T> {
+  data: T[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
+export type Urgency = 'urgent' | 'normal' | 'planned';
+
+export interface CrewCallInput {
+  title: string;
+  description?: string;
+  target_craft_id: number;
+  required_skills?: string[];
+  required_equipment?: string[];
+  start_date: string; // YYYY-MM-DD
+  end_date: string;
+  location_city?: string;
+  location_state?: string;
+  latitude?: number;
+  longitude?: number;
+  radius_km?: number;
+  day_rate?: string;
+  budget_notes?: string;
+  urgency?: Urgency;
+}
+
+export interface CrewCall {
+  id: string;
+  poster_id: string;
+  poster_name?: string;
+  poster_raves?: number;
+  title: string;
+  description: string | null;
+  target_craft_id: number;
+  target_craft: string; // always set: target_craft_id is required on create
+  required_skills: string[];
+  required_equipment: string[];
+  start_date: string;
+  end_date: string;
+  location_city: string | null;
+  location_state: string | null;
+  radius_km: number;
+  day_rate: string | null;
+  budget_notes: string | null;
+  status: 'OPEN' | 'FILLED' | 'CANCELLED' | 'EXPIRED';
+  urgency: Urgency;
+  application_count?: number | string;
+  created_at: string;
+}
+
+export interface CrewCallMatch {
+  id: string;
+  full_name: string;
+  total_raves: number;
+  match_score: number;
+  craft_name?: string;
+  home_city?: string;
+}
+
+export interface CrewCallApplication {
+  id: string;
+  crew_call_id: string;
+  applicant_id: string;
+  day_rate: string | null;
+  note: string | null;
+  status: 'pending' | 'accepted' | 'rejected' | 'withdrawn';
+  applied_at: string;
+  responded_at: string | null;
+  // poster view
+  full_name?: string;
+  total_raves?: number;
+  headshot_url?: string | null;
+  craft_name?: string | null;
+  home_city?: string | null;
+  // applicant view (my/applications)
+  title?: string;
+  start_date?: string;
+  end_date?: string;
+  call_status?: string;
+  location_city?: string | null;
+  poster_name?: string;
+}
+
+export interface Skill { id: string; skill_name: string; category: 'technical' | 'software' | 'specialty' | 'general' }
+export interface Equipment {
+  id: string;
+  equipment_name: string;
+  brand: string | null;
+  category: 'camera' | 'lighting' | 'grip' | 'audio' | 'drone' | 'lens' | 'other' | null;
+  owns: boolean;
+}
+export interface Availability {
+  id: string;
+  status: 'available' | 'busy' | 'tentative';
+  available_from: string;
+  available_to: string;
+  day_rate: string | null;
+  notes: string | null;
+}
+
+export interface ProfileUpdate {
+  primary_craft_id?: number;
+  secondary_craft_id?: number | null;
+  bio?: string | null;
+  home_city?: string;
+  home_state?: string; // send with home_city
+  portfolio_urls?: string[];
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  description: string | null;
+  owner_id: string;
+  crew_call_id: string | null;
+  status: string;
+  my_role?: string;
+  member_count?: number | string;
+  last_message?: string | null;
+  last_message_at?: string | null;
+}
+export interface TeamMember { user_id: string; full_name: string; role: string; status: string; craft_name?: string | null; total_raves?: number }
+export interface TeamMessage {
+  id: string;
+  team_id: string;
+  sender_id: string | null;
+  sender_name?: string;
+  message_text: string;
+  message_type: string;
+  created_at: string;
+}
+
+export type NotificationType =
+  | 'rave_received'
+  | 'comment_on_job'
+  | 'message_received'
+  | 'CREW_CALL_INVITE'
+  | 'CREW_CALL_APPLICATION'
+  | 'CREW_CALL_ACCEPTED'
+  | 'CREW_CALL_REJECTED'
+  | 'TEAM_FORMED'
+  | 'TEAM_MEMBER_ADDED';
+
+export type PushPlatform = 'ios' | 'android' | 'web';
+
 interface ApiOptions {
   method?: string;
   body?: any;
@@ -181,6 +326,105 @@ class ApiClient {
     return this.request('/profiles', { method: 'PUT', body: data });
   }
 
+  // Profile editor
+  async updateMyProfile(data: ProfileUpdate) {
+    return this.request('/profiles/me', { method: 'PUT', body: data });
+  }
+  async clearLiveLocation() {
+    return this.request<{ cleared: boolean }>('/location/live', { method: 'DELETE' });
+  }
+  async getSkills() {
+    return this.request<Skill[]>('/crew-calls/profile/skills');
+  }
+  async addSkill(skillName: string, category?: Skill['category']) {
+    return this.request<Skill>('/crew-calls/profile/skills', { method: 'POST', body: { skill_name: skillName, category } });
+  }
+  async removeSkill(skillId: string) {
+    return this.request(`/crew-calls/profile/skills/${skillId}`, { method: 'DELETE' });
+  }
+  async getEquipment() {
+    return this.request<Equipment[]>('/crew-calls/profile/equipment');
+  }
+  async addEquipment(data: { equipment_name: string; brand?: string; category?: Equipment['category']; owns?: boolean }) {
+    return this.request<Equipment>('/crew-calls/profile/equipment', { method: 'POST', body: data });
+  }
+  async removeEquipment(equipmentId: string) {
+    return this.request(`/crew-calls/profile/equipment/${equipmentId}`, { method: 'DELETE' });
+  }
+  async getAvailability() {
+    return this.request<Availability[]>('/crew-calls/profile/availability');
+  }
+  async setAvailability(data: { available_from: string; available_to: string; status?: Availability['status']; day_rate?: string; notes?: string }) {
+    return this.request<Availability>('/crew-calls/profile/availability', { method: 'POST', body: data });
+  }
+  async removeAvailability(availabilityId: string) {
+    return this.request<{ removed: boolean }>(`/crew-calls/profile/availability/${availabilityId}`, { method: 'DELETE' });
+  }
+  // Crew calls
+  async getCrewCalls(params?: Record<string, string>) {
+    return this.request<Paginated<CrewCall>>('/crew-calls', { params });
+  }
+  async getCrewCall(id: string) {
+    return this.request<CrewCall>(`/crew-calls/${id}`);
+  }
+  async createCrewCall(data: CrewCallInput) {
+    return this.request<CrewCall>('/crew-calls', { method: 'POST', body: data });
+  }
+  async updateCrewCall(id: string, data: Partial<CrewCallInput>) {
+    return this.request<CrewCall>(`/crew-calls/${id}`, { method: 'PUT', body: data });
+  }
+  async cancelCrewCall(id: string) {
+    return this.request<{ id: string; status: 'CANCELLED' }>(`/crew-calls/${id}`, { method: 'DELETE' });
+  }
+  async getCrewCallMatches(id: string) {
+    return this.request<CrewCallMatch[]>(`/crew-calls/${id}/matches`);
+  }
+  async applyToCrewCall(id: string, dayRate?: string, note?: string) {
+    return this.request<CrewCallApplication>(`/crew-calls/${id}/apply`, { method: 'POST', body: { day_rate: dayRate, note } });
+  }
+  async getCrewCallApplications(id: string) {
+    return this.request<CrewCallApplication[]>(`/crew-calls/${id}/applications`);
+  }
+  async respondToApplication(appId: string, accept: boolean) {
+    return this.request<{ status: 'accepted' | 'rejected' }>(`/crew-calls/applications/${appId}`, { method: 'PATCH', body: { accept } });
+  }
+  async getMyCrewCallApplications() {
+    return this.request<CrewCallApplication[]>('/crew-calls/my/applications');
+  }
+  // Teams
+  async getTeams() {
+    return this.request<Team[]>('/teams');
+  }
+  async getTeamDetails(teamId: string) {
+    return this.request<Team & { members: TeamMember[] }>(`/teams/${teamId}`);
+  }
+  async getTeamMessages(teamId: string, limit = 50, before?: string) {
+    const params: Record<string, string> = { limit: String(limit) };
+    if (before) params.before = before;
+    return this.request<TeamMessage[]>(`/teams/${teamId}/messages`, { params });
+  }
+  async sendTeamMessage(teamId: string, messageText: string) {
+    return this.request<TeamMessage>(`/teams/${teamId}/messages`, { method: 'POST', body: { message_text: messageText } });
+  }
+  async createTeam(data: { name: string; description?: string; crew_call_id?: string; project_start?: string; project_end?: string; location?: string; member_ids?: { user_id: string; role: string }[] }) {
+    return this.request<Team>('/teams', { method: 'POST', body: data });
+  }
+  async createTeamFromCrewCall(crewCallId: string, teamName?: string) {
+    return this.request<Team>('/teams/from-crew-call', { method: 'POST', body: { crew_call_id: crewCallId, team_name: teamName } });
+  }
+  async addTeamMember(teamId: string, userId: string, role?: string) {
+    return this.request(`/teams/${teamId}/members`, { method: 'POST', body: { user_id: userId, role } });
+  }
+  async removeTeamMember(teamId: string, userId: string) {
+    return this.request(`/teams/${teamId}/members/${userId}`, { method: 'DELETE' });
+  }
+  // Push tokens
+  async registerPushToken(token: string, platform: PushPlatform) {
+    return this.request('/notifications/token', { method: 'POST', body: { token, platform } });
+  }
+  async unregisterPushToken(token: string) {
+    return this.request<{ removed: boolean }>('/notifications/token', { method: 'DELETE', body: { token } });
+  }
   // Chat
   async createChatRoom(otherUserId: string, jobId: string) {
     return this.request('/chat/rooms', {

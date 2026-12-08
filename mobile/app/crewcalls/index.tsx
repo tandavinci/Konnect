@@ -1,27 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, FlatList, StyleSheet, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
-import { api } from '../../src/lib/api';
+import { api, CrewCall } from '../../src/lib/api';
 import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
 import { ListRow } from '../../src/components/ListRow';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
-
-interface CrewCall {
-  id: string;
-  title: string;
-  target_craft: string;
-  poster_name: string;
-  start_date: string;
-  end_date: string;
-  location_city: string;
-  day_rate: string | null;
-  urgency: string;
-  application_count: number;
-  required_skills: string[];
-}
 
 export default function CrewCallsScreen() {
   const router = useRouter();

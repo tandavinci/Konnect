@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, FlatList, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { api } from '../../src/lib/api';
+import { api, TeamMessage } from '../../src/lib/api';
 import { getSocket } from '../../src/lib/socket';
 import { useAuth } from '../../src/context/AuthContext';
 import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
@@ -11,15 +11,6 @@ import { ErrorState, errorText } from '../../src/components/ErrorState';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { MessageBubble } from '../../src/components/MessageBubble';
 import { MessageInputBar } from '../../src/components/MessageInputBar';
-
-interface TeamMessage {
-  id: string;
-  sender_id: string;
-  sender_name: string;
-  message_text: string;
-  message_type: string;
-  created_at: string;
-}
 
 export default function TeamChatScreen() {
   const { id: teamId } = useLocalSearchParams<{ id: string }>();

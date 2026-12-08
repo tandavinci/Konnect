@@ -1,24 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, FlatList, StyleSheet, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
-import { api } from '../../src/lib/api';
+import { api, Team } from '../../src/lib/api';
 import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
 import { ListRow } from '../../src/components/ListRow';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
-
-interface Team {
-  id: string;
-  name: string;
-  my_role: string;
-  member_count: number;
-  last_message: string | null;
-  last_message_at: string | null;
-  project_start: string | null;
-  location: string | null;
-}
 
 export default function TeamsScreen() {
   const router = useRouter();
