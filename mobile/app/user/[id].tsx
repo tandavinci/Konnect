@@ -1,17 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
-import { useLocalSearchParams, Stack } from 'expo-router';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
-import { Colors, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { Colors, Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { SkeletonRows } from '../../src/components/Skeleton';
+import { ErrorState, errorText } from '../../src/components/ErrorState';
+import { ScreenHeader } from '../../src/components/ScreenHeader';
 
 interface Profile {
   id: string;
@@ -31,8 +26,9 @@ export default function UserProfileScreen() {
   const { user } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [hasRaved, setHasRaved] = useState(false);
-  const [raving, setRaving] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     loadProfile();
@@ -43,8 +39,9 @@ export default function UserProfileScreen() {
     try {
       const data = await api.getProfile(id!);
       setProfile(data);
+      setError(null);
     } catch (err) {
-      console.error('Profile load error:', err);
+      setError(errorText(err));
     } finally {
       setLoading(false);
     }
@@ -57,86 +54,61 @@ export default function UserProfileScreen() {
     } catch {}
   }
 
+  // Optimistic: flip the button and count first, roll back if the request fails.
   async function handleRave() {
-    setRaving(true);
+    if (!profile) return;
+    const wasRaved = hasRaved;
+    const delta = wasRaved ? -1 : 1;
+    setActionError(null);
+    setHasRaved(!wasRaved);
+    setProfile({ ...profile, total_raves: profile.total_raves + delta });
     try {
-      if (hasRaved) {
-        await api.revokeRave(id!);
-        setHasRaved(false);
-        if (profile) setProfile({ ...profile, total_raves: profile.total_raves - 1 });
-      } else {
-        await api.giveRave(id!);
-        setHasRaved(true);
-        if (profile) setProfile({ ...profile, total_raves: profile.total_raves + 1 });
-      }
+      if (wasRaved) await api.revokeRave(id!);
+      else await api.giveRave(id!);
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Action failed');
-    } finally {
-      setRaving(false);
+      setHasRaved(wasRaved);
+      setProfile((p) => (p ? { ...p, total_raves: p.total_raves - delta } : p));
+      setActionError(errorText(err));
     }
   }
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <Stack.Screen options={{ title: 'Profile', headerStyle: { backgroundColor: Colors.surface }, headerTintColor: Colors.textPrimary }} />
-        <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
-    );
-  }
+  const retry = () => { setLoading(true); loadProfile(); };
 
+  if (loading) return <View style={styles.container}><ScreenHeader title="Profile" /><SkeletonRows count={3} /></View>;
   if (!profile) {
     return (
-      <View style={styles.center}>
-        <Stack.Screen options={{ title: 'Profile' }} />
-        <Text style={styles.emptyText}>User not found.</Text>
+      <View style={styles.container}>
+        <ScreenHeader title="Profile" />
+        <ErrorState message={error || "This profile isn't available."} onRetry={retry} />
       </View>
     );
   }
 
   const isOwnProfile = user?.id === profile.id;
+  const place = profile.home_city ? `${profile.home_city}, ${profile.home_state}` : null;
+  const crafts = [profile.primary_craft, profile.secondary_craft].filter(Boolean).join(' · ');
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Stack.Screen options={{ title: profile.full_name, headerStyle: { backgroundColor: Colors.surface }, headerTintColor: Colors.textPrimary }} />
-
-      <View style={styles.card}>
-        <View style={styles.header}>
-          <View style={styles.avatarLarge} />
-          <View style={styles.headerInfo}>
-            <Text style={styles.name}>{profile.full_name}</Text>
-            <View style={styles.badges}>
-              {profile.primary_craft && <Text style={styles.badge}>{profile.primary_craft}</Text>}
-              {profile.secondary_craft && <Text style={styles.badge}>{profile.secondary_craft}</Text>}
-              <Text style={[styles.badge, styles.raveBadge]}>{profile.total_raves} Raves</Text>
-              {profile.home_city && <Text style={styles.badge}>{profile.home_city}, {profile.home_state}</Text>}
-            </View>
-          </View>
-        </View>
-
+    <ScrollView style={styles.container}>
+      <ScreenHeader title={profile.full_name} />
+      <View style={styles.section}>
+        <Text style={styles.name}>{profile.full_name}</Text>
+        {crafts ? <Text style={styles.meta}>{crafts}</Text> : null}
+        {place ? <Text style={styles.meta}>{place}</Text> : null}
+        <Text style={styles.raves}>{profile.total_raves} Raves</Text>
         {!isOwnProfile && (
-          <TouchableOpacity
-            style={[styles.raveBtn, hasRaved && styles.raveBtnActive]}
-            onPress={handleRave}
-            disabled={raving}
-          >
-            <Text style={[styles.raveBtnText, hasRaved && styles.raveBtnTextActive]}>
-              {raving ? '...' : hasRaved ? 'Remove Rave' : 'Give Rave'}
-            </Text>
+          <TouchableOpacity style={[styles.raveBtn, hasRaved && styles.raveBtnActive]} onPress={handleRave} activeOpacity={0.7}>
+            <Text style={[styles.raveBtnText, hasRaved && styles.raveBtnTextActive]}>{hasRaved ? 'Raved' : 'Give a Rave'}</Text>
           </TouchableOpacity>
         )}
+        {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
       </View>
-
-      {profile.bio && (
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>About</Text>
-          <Text style={styles.bioText}>{profile.bio}</Text>
-        </View>
-      )}
-
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Info</Text>
-        <Text style={styles.infoText}>Member since {new Date(profile.created_at).toLocaleDateString()}</Text>
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>ABOUT</Text>
+        <Text style={profile.bio ? styles.bioText : styles.muted}>{profile.bio || 'No bio yet.'}</Text>
+      </View>
+      <View style={styles.section}>
+        <Text style={styles.muted}>Member since {new Date(profile.created_at).toLocaleDateString()}</Text>
       </View>
     </ScrollView>
   );
@@ -144,47 +116,16 @@ export default function UserProfileScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Spacing.lg, paddingBottom: 40 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.background },
-  emptyText: { color: Colors.textSecondary },
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    marginBottom: Spacing.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  header: { flexDirection: 'row', alignItems: 'center' },
-  avatarLarge: { width: 70, height: 70, borderRadius: 35, backgroundColor: Colors.surfaceLight, marginRight: Spacing.lg },
-  headerInfo: { flex: 1 },
-  name: { fontSize: FontSize.xl, fontWeight: '700', color: Colors.textPrimary },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs, marginTop: Spacing.sm },
-  badge: {
-    fontSize: FontSize.xs,
-    color: Colors.textSecondary,
-    backgroundColor: Colors.surfaceLight,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.full,
-    overflow: 'hidden',
-  },
-  raveBadge: { backgroundColor: 'rgba(108,99,255,0.15)', color: Colors.primary },
-  raveBtn: {
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    alignItems: 'center',
-    marginTop: Spacing.lg,
-  },
-  raveBtnActive: {
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  raveBtnText: { color: '#FFF', fontWeight: '600', fontSize: FontSize.md },
+  section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
+  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.title, color: Colors.textPrimary },
+  meta: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textSecondary, marginTop: 2 },
+  raves: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: Colors.brass, marginTop: Spacing.md },
+  raveBtn: { backgroundColor: Colors.primary, borderRadius: BorderRadius.md, padding: Spacing.md, alignItems: 'center', marginTop: Spacing.lg },
+  raveBtnActive: { backgroundColor: 'transparent', borderWidth: 1, borderColor: Colors.border },
+  raveBtnText: { fontFamily: Fonts.uiBold, color: Colors.onPrimary, fontSize: FontSize.md },
   raveBtnTextActive: { color: Colors.textSecondary },
-  sectionTitle: { fontSize: FontSize.lg, fontWeight: '600', color: Colors.textPrimary, marginBottom: Spacing.sm },
-  bioText: { color: Colors.textSecondary, lineHeight: 22 },
-  infoText: { color: Colors.textSecondary, fontSize: FontSize.sm },
+  error: { fontFamily: Fonts.ui, color: Colors.error, fontSize: FontSize.sm, marginTop: Spacing.sm },
+  sectionTitle: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.textSecondary, marginBottom: Spacing.sm },
+  bioText: { fontFamily: Fonts.ui, color: Colors.textPrimary, fontSize: FontSize.md, lineHeight: 22 },
+  muted: { fontFamily: Fonts.ui, color: Colors.textSecondary, fontSize: FontSize.sm },
 });

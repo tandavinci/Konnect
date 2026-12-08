@@ -14,7 +14,7 @@ export function validate(schema: ZodSchema, source: 'body' | 'query' | 'params' 
           field: e.path.join('.'),
           message: e.message,
         }));
-        return next(new AppError(400, 'Validation failed', 'VALIDATION_ERROR', details));
+        return next(new AppError(400, 'Some fields need fixing. Check them and try again.', 'VALIDATION_ERROR', details));
       }
       next(err);
     }

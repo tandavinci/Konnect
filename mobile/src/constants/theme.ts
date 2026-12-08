@@ -1,18 +1,26 @@
 export const Colors = {
-  primary: '#6C63FF',
-  primaryDark: '#5A52D5',
-  secondary: '#FF6B6B',
-  background: '#0F0F0F',
-  surface: '#1A1A2E',
-  surfaceLight: '#25253E',
-  textPrimary: '#FFFFFF',
-  textSecondary: '#B0B0C0',
-  border: '#2A2A42',
-  success: '#4CAF50',
-  warning: '#FFC107',
-  error: '#F44336',
+  primary: '#C8553D',
+  primaryDark: '#B24A34',
+  onPrimary: '#14110F',
+  secondary: '#C9A45C',
+  brass: '#C9A45C',
+  background: '#14110F',
+  surface: '#1C1815',
+  surfaceLight: '#262019',
+  textPrimary: '#F2EBDD',
+  textSecondary: '#A39A8B',
+  border: '#2E2822',
+  success: '#7A9A6B',
+  warning: '#C9A45C',
+  error: '#D4604A',
 };
-
+export const Fonts = {
+  display: 'Fraunces_400Regular',
+  displayBold: 'Fraunces_600SemiBold',
+  ui: 'InstrumentSans_400Regular',
+  uiMedium: 'InstrumentSans_500Medium',
+  uiBold: 'InstrumentSans_700Bold',
+};
 export const Spacing = {
   xs: 4,
   sm: 8,
@@ -21,7 +29,6 @@ export const Spacing = {
   xl: 20,
   xxl: 32,
 };
-
 export const FontSize = {
   xs: 11,
   sm: 13,
@@ -31,11 +38,10 @@ export const FontSize = {
   xxl: 24,
   title: 28,
 };
-
 export const BorderRadius = {
-  sm: 6,
-  md: 8,
-  lg: 12,
-  xl: 16,
+  sm: 2,
+  md: 4,
+  lg: 6,
+  xl: 8,
   full: 999,
 };

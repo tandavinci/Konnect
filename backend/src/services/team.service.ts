@@ -53,15 +53,15 @@ export class TeamService {
         notificationService.create({
           userId: member.user_id,
           type: 'rave_received',
-          title: '🎬 You\'ve been added to a team!',
-          body: `You're now part of "${data.name}". Open to start collaborating.`,
+          title: 'You\'re on a new team',
+          body: `You're on "${data.name}". Open the team to see who's on it.`,
           data: { teamId: team.id, type: 'team_added' },
         }).catch(() => {});
       }
     }
 
     // Send system message to team chat
-    await this.sendMessage(team.id, ownerId, `${ownerInfo.rows[0]?.full_name || 'Owner'} created the team. Welcome everyone! 🎬`, 'system');
+    await this.sendMessage(team.id, ownerId, `${ownerInfo.rows[0]?.full_name || 'Owner'} started the team.`, 'system');
 
     return team;
   }
@@ -77,7 +77,7 @@ export class TeamService {
        WHERE cc.id = $1 AND cc.poster_id = $2`,
       [crewCallId, ownerId]
     );
-    if (call.rows.length === 0) throw new AppError(404, 'Crew Call not found or not owned by you', 'NOT_FOUND');
+    if (call.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call under your account.', 'NOT_FOUND');
 
     // Get all accepted applicants
     const accepted = await query(
@@ -138,10 +138,10 @@ export class TeamService {
       `SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2 AND status = 'active'`,
       [teamId, userId]
     );
-    if (membership.rows.length === 0) throw new AppError(403, 'Not a member of this team', 'FORBIDDEN');
+    if (membership.rows.length === 0) throw new AppError(403, 'You\'re not on this team.', 'FORBIDDEN');
 
     const team = await query(`SELECT * FROM project_teams WHERE id = $1`, [teamId]);
-    if (team.rows.length === 0) throw new AppError(404, 'Team not found', 'NOT_FOUND');
+    if (team.rows.length === 0) throw new AppError(404, 'We couldn\'t find that team.', 'NOT_FOUND');
 
     const members = await query(
       `SELECT tm.*, u.full_name, u.total_raves,
@@ -192,7 +192,7 @@ export class TeamService {
       `SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2 AND status = 'active'`,
       [teamId, userId]
     );
-    if (membership.rows.length === 0) throw new AppError(403, 'Not a member of this team', 'FORBIDDEN');
+    if (membership.rows.length === 0) throw new AppError(403, 'You\'re not on this team.', 'FORBIDDEN');
 
     let whereClause = 'WHERE tm.team_id = $1';
     const params: any[] = [teamId];
@@ -221,8 +221,8 @@ export class TeamService {
    */
   async addMember(teamId: string, ownerId: string, userId: string, role: string) {
     const team = await query(`SELECT owner_id, name FROM project_teams WHERE id = $1`, [teamId]);
-    if (team.rows.length === 0) throw new AppError(404, 'Team not found', 'NOT_FOUND');
-    if (team.rows[0].owner_id !== ownerId) throw new AppError(403, 'Only the team owner can add members', 'FORBIDDEN');
+    if (team.rows.length === 0) throw new AppError(404, 'We couldn\'t find that team.', 'NOT_FOUND');
+    if (team.rows[0].owner_id !== ownerId) throw new AppError(403, 'Only the team owner can add people.', 'FORBIDDEN');
 
     try {
       await query(
@@ -230,7 +230,7 @@ export class TeamService {
         [teamId, userId, role]
       );
     } catch (err: any) {
-      if (err.code === '23505') throw new AppError(409, 'User is already a team member', 'DUPLICATE');
+      if (err.code === '23505') throw new AppError(409, 'That person is already on the team.', 'DUPLICATE');
       throw err;
     }
 
@@ -238,8 +238,8 @@ export class TeamService {
     notificationService.create({
       userId,
       type: 'rave_received',
-      title: '🎬 Added to team!',
-      body: `You've been added to "${team.rows[0].name}".`,
+      title: 'You\'re on a new team',
+      body: `You're on "${team.rows[0].name}". Open the team to see who's on it.`,
       data: { teamId, type: 'team_added' },
     }).catch(() => {});
 
@@ -255,11 +255,11 @@ export class TeamService {
    */
   async removeMember(teamId: string, requesterId: string, userId: string) {
     const team = await query(`SELECT owner_id FROM project_teams WHERE id = $1`, [teamId]);
-    if (team.rows.length === 0) throw new AppError(404, 'Team not found', 'NOT_FOUND');
+    if (team.rows.length === 0) throw new AppError(404, 'We couldn\'t find that team.', 'NOT_FOUND');
 
     // Can remove yourself (leave) or owner can remove others
     if (requesterId !== userId && team.rows[0].owner_id !== requesterId) {
-      throw new AppError(403, 'Only the team owner can remove members', 'FORBIDDEN');
+      throw new AppError(403, 'Only the team owner can remove people.', 'FORBIDDEN');
     }
 
     await query(

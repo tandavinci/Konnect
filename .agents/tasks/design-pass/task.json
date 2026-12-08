@@ -1,0 +1,11 @@
+{
+  "task_id": "task-design-pass",
+  "task_description": "Apply design, UX, copy and product-focus guidance to Konnect backend copy/demo data, Next.js web and Expo mobile. Darkroom palette, Fraunces + Instrument Sans, no emoji icons, skeleton/empty/error states, web command menu. Do not commit or push.",
+  "status": "pending",
+  "blocked_reason": null,
+  "feature_order": [
+    "FEAT-001",
+    "FEAT-002",
+    "FEAT-003"
+  ]
+}

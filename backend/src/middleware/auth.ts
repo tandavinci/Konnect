@@ -22,7 +22,7 @@ export function authenticate(req: Request, _res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return next(new AppError(401, 'Authentication required', 'UNAUTHORIZED'));
+    return next(new AppError(401, 'Log in to continue.', 'UNAUTHORIZED'));
   }
 
   const token = authHeader.split(' ')[1];
@@ -32,17 +32,17 @@ export function authenticate(req: Request, _res: Response, next: NextFunction) {
     req.user = decoded;
     next();
   } catch (err) {
-    return next(new AppError(401, 'Invalid or expired token', 'INVALID_TOKEN'));
+    return next(new AppError(401, 'Your session has expired. Log in again.', 'INVALID_TOKEN'));
   }
 }
 
 export function requireTier(minTier: number) {
   return (req: Request, _res: Response, next: NextFunction) => {
     if (!req.user) {
-      return next(new AppError(401, 'Authentication required', 'UNAUTHORIZED'));
+      return next(new AppError(401, 'Log in to continue.', 'UNAUTHORIZED'));
     }
     if (req.user.accountTier < minTier) {
-      return next(new AppError(403, 'Insufficient account tier', 'FORBIDDEN'));
+      return next(new AppError(403, 'This needs a Pro or Studio account.', 'FORBIDDEN'));
     }
     next();
   };

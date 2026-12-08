@@ -1,13 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet,
-  KeyboardAvoidingView, Platform, ActivityIndicator,
-} from 'react-native';
-import { useLocalSearchParams, Stack } from 'expo-router';
+import { View, Text, FlatList, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { getSocket } from '../../src/lib/socket';
 import { useAuth } from '../../src/context/AuthContext';
-import { Colors, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { SkeletonRows } from '../../src/components/Skeleton';
+import { EmptyState } from '../../src/components/EmptyState';
+import { ErrorState, errorText } from '../../src/components/ErrorState';
+import { ScreenHeader } from '../../src/components/ScreenHeader';
+import { MessageBubble } from '../../src/components/MessageBubble';
+import { MessageInputBar } from '../../src/components/MessageInputBar';
 
 interface TeamMessage {
   id: string;
@@ -24,6 +27,8 @@ export default function TeamChatScreen() {
   const [messages, setMessages] = useState<TeamMessage[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [teamName, setTeamName] = useState('Team');
   const flatListRef = useRef<FlatList>(null);
 
@@ -31,7 +36,6 @@ export default function TeamChatScreen() {
     loadTeamInfo();
     loadMessages();
     joinTeam();
-
     const socket = getSocket();
     if (socket) {
       socket.on('team_message', (msg: TeamMessage) => {
@@ -56,8 +60,13 @@ export default function TeamChatScreen() {
     try {
       const data = await api.getTeamMessages(teamId!);
       setMessages(data || []);
-    } catch (err) { console.error(err); }
-    finally { setLoading(false); setTimeout(scrollToEnd, 200); }
+      setError(null);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setLoading(false);
+      setTimeout(scrollToEnd, 200);
+    }
   }
 
   function joinTeam() {
@@ -74,94 +83,45 @@ export default function TeamChatScreen() {
     try {
       await api.sendTeamMessage(teamId!, newMessage.trim());
       setNewMessage('');
-    } catch {}
+      setSendError(null);
+    } catch {
+      // Text stays in the box so nothing is lost.
+      setSendError("Couldn't send. Check your connection and try again.");
+    }
   }
 
-  const renderMessage = ({ item }: { item: TeamMessage }) => {
-    const isOwn = item.sender_id === user?.id;
-    const isSystem = item.message_type === 'system';
-
-    if (isSystem) {
-      return (
-        <View style={styles.systemMsg}>
-          <Text style={styles.systemMsgText}>{item.message_text}</Text>
-        </View>
-      );
-    }
-
-    return (
-      <View style={[styles.msgRow, isOwn ? styles.msgRowOwn : styles.msgRowOther]}>
-        {!isOwn && <Text style={styles.senderName}>{item.sender_name}</Text>}
-        <View style={[styles.msgBubble, isOwn ? styles.msgBubbleOwn : styles.msgBubbleOther]}>
-          <Text style={[styles.msgText, isOwn && styles.msgTextOwn]}>{item.message_text}</Text>
-          <Text style={[styles.msgTime, isOwn && styles.msgTimeOwn]}>
-            {new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          </Text>
-        </View>
-      </View>
-    );
-  };
-
-  if (loading) return <View style={styles.center}><Stack.Screen options={{ title: teamName }} /><ActivityIndicator size="large" color={Colors.primary} /></View>;
+  const header = <ScreenHeader title={teamName} />;
+  if (loading) return <View style={styles.container}>{header}<SkeletonRows count={4} /></View>;
+  if (error && messages.length === 0) {
+    return <View style={styles.container}>{header}<ErrorState message={error} onRetry={() => { setLoading(true); loadMessages(); }} /></View>;
+  }
 
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
-      <Stack.Screen options={{ title: teamName, headerStyle: { backgroundColor: Colors.surface }, headerTintColor: Colors.textPrimary }} />
-
+      {header}
       <FlatList
         ref={flatListRef}
         data={messages}
         keyExtractor={(item) => item.id}
-        renderItem={renderMessage}
-        contentContainerStyle={styles.messagesList}
+        renderItem={({ item }) =>
+          item.message_type === 'system' ? (
+            <View style={styles.systemMsg}><Text style={styles.systemMsgText}>{item.message_text}</Text></View>
+          ) : (
+            <MessageBubble text={item.message_text} time={item.created_at} isOwn={item.sender_id === user?.id} senderName={item.sender_name} />
+          )
+        }
+        contentContainerStyle={styles.list}
         onContentSizeChange={scrollToEnd}
-        ListEmptyComponent={<View style={styles.emptyChat}><Text style={styles.emptyChatText}>Team chat started! Say hello to your crew.</Text></View>}
+        ListEmptyComponent={<EmptyState title="No messages yet" help="Post call times and locations here so the whole crew sees them." />}
       />
-
-      <View style={styles.inputBar}>
-        <TextInput
-          style={styles.input}
-          value={newMessage}
-          onChangeText={setNewMessage}
-          placeholder="Message your team..."
-          placeholderTextColor={Colors.textSecondary}
-          multiline
-          maxLength={1000}
-        />
-        <TouchableOpacity
-          style={[styles.sendBtn, !newMessage.trim() && styles.sendBtnDisabled]}
-          onPress={handleSend}
-          disabled={!newMessage.trim()}
-        >
-          <Text style={styles.sendBtnText}>Send</Text>
-        </TouchableOpacity>
-      </View>
+      <MessageInputBar value={newMessage} onChange={setNewMessage} onSend={handleSend} placeholder="Message the team" error={sendError} />
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.background },
-  messagesList: { padding: Spacing.lg, paddingBottom: Spacing.sm },
+  list: { padding: Spacing.lg, paddingBottom: Spacing.sm },
   systemMsg: { alignItems: 'center', marginVertical: Spacing.sm },
-  systemMsgText: { fontSize: FontSize.xs, color: Colors.textSecondary, fontStyle: 'italic' },
-  msgRow: { marginBottom: Spacing.sm },
-  msgRowOwn: { alignItems: 'flex-end' },
-  msgRowOther: { alignItems: 'flex-start' },
-  senderName: { fontSize: FontSize.xs, color: Colors.primary, marginBottom: 2, marginLeft: 4 },
-  msgBubble: { maxWidth: '75%', padding: Spacing.md, borderRadius: BorderRadius.lg },
-  msgBubbleOwn: { backgroundColor: Colors.primary, borderBottomRightRadius: 4 },
-  msgBubbleOther: { backgroundColor: Colors.surfaceLight, borderBottomLeftRadius: 4 },
-  msgText: { fontSize: FontSize.md, color: Colors.textPrimary, lineHeight: 20 },
-  msgTextOwn: { color: '#FFF' },
-  msgTime: { fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: Spacing.xs, alignSelf: 'flex-end' },
-  msgTimeOwn: { color: 'rgba(255,255,255,0.7)' },
-  emptyChat: { alignItems: 'center', marginTop: 60 },
-  emptyChatText: { color: Colors.textSecondary },
-  inputBar: { flexDirection: 'row', alignItems: 'flex-end', padding: Spacing.md, borderTopWidth: 1, borderTopColor: Colors.border, backgroundColor: Colors.surface },
-  input: { flex: 1, backgroundColor: Colors.surfaceLight, borderRadius: BorderRadius.lg, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, color: Colors.textPrimary, fontSize: FontSize.md, maxHeight: 100, marginRight: Spacing.sm },
-  sendBtn: { backgroundColor: Colors.primary, borderRadius: BorderRadius.md, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, justifyContent: 'center' },
-  sendBtnDisabled: { opacity: 0.5 },
-  sendBtnText: { color: '#FFF', fontWeight: '600', fontSize: FontSize.md },
+  systemMsgText: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary },
 });

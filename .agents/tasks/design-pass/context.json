@@ -1,0 +1,30 @@
+{
+  "test_framework": "none for web/mobile; backend has no runnable tests. Verification is type-check, build and manual browser check",
+  "build_system": "npm per app. backend: tsc. frontend: next build. mobile: expo, no build step used here. Windows PowerShell, no && chaining",
+  "language": "TypeScript",
+  "key_patterns": "Backend errors: AppError(status,message,code) in backend/src/middleware/errorHandler.ts. Web: plain CSS vars in frontend/src/app/globals.css, client pages with inline styles and .card class. Mobile: StyleSheet per screen with Colors/Spacing/FontSize/BorderRadius from mobile/src/constants/theme.ts, Ionicons from @expo/vector-icons, api in mobile/src/lib/api.ts.",
+  "verification_instructions": "See plan.md items 1-7 under c:\\GIT\\konnect\\.agents\\tasks\\design-pass\\plan.md. Palette, fonts and copy rules are at the top of plan.md and are the source of truth.",
+  "contribution_requirements": "Keep behavior and API contracts. No sparkle icons, emoji-as-icons, gradients or glows. Do not delete features; feature-soup candidates are listed in plan.md for user confirmation.",
+  "relevant_files": [
+    "backend/src/services/*.ts",
+    "backend/src/middleware/errorHandler.ts",
+    "backend/src/middleware/rateLimiter.ts",
+    "backend/src/demo/data.ts",
+    "backend/src/demo/routes.ts",
+    "frontend/src/app/globals.css",
+    "frontend/src/app/layout.tsx",
+    "frontend/src/components/NavHeader.tsx",
+    "frontend/src/app/**/page.tsx",
+    "mobile/src/constants/theme.ts",
+    "mobile/app/_layout.tsx",
+    "mobile/app/(tabs)/*.tsx",
+    "mobile/app/notifications.tsx",
+    "mobile/app/{crewcalls,teams,job,user,chatroom}/*.tsx"
+  ],
+  "build_command": "backend: npm run build (cwd backend). frontend: npm run build (cwd frontend). mobile: npx tsc --noEmit (cwd mobile)",
+  "project_type": "Konnect: Node/Express/TS backend + Next.js 14 App Router web + Expo SDK 51 expo-router mobile; three separate npm projects in one git repo",
+  "directory_structure": "backend/src {config,database,demo,middleware,routes,services,utils,validators}; frontend/src {app,components,context,lib}; mobile/app (expo-router screens) and mobile/src {constants,context,lib}; plan at .agents/tasks/design-pass/plan.md",
+  "snapshot_or_generated_files": null,
+  "environment_constraints": "Do NOT commit or push; leave changes in the working tree (this overrides the generic commit instruction). Only touch c:\\GIT\\konnect. Browser-only checks; no Android/iOS emulator. Do not change routes, response shapes or error codes.",
+  "test_command": "frontend: npx tsc --noEmit; mobile: npx tsc --noEmit; manual: DEMO_MODE=true backend dev server, frontend npm run dev, Expo web npx expo start --web (port 8082), login dop@demo.com / demo123456"
+}

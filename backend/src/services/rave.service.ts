@@ -13,7 +13,7 @@ export class RaveService {
    */
   async giveRave(giverId: string, receiverId: string, context: string = 'Portfolio Appreciation') {
     if (giverId === receiverId) {
-      throw new AppError(400, 'You cannot rave yourself', 'SELF_RAVE');
+      throw new AppError(400, 'You can\'t rave your own profile.', 'SELF_RAVE');
     }
 
     try {
@@ -33,11 +33,11 @@ export class RaveService {
     } catch (err: any) {
       if (err.code === '23505') {
         // unique_violation - already raved this user
-        throw new AppError(409, 'You have already given a Rave to this user', 'DUPLICATE_RAVE');
+        throw new AppError(409, 'You\'ve already raved this person. One Rave per person.', 'DUPLICATE_RAVE');
       }
       if (err.code === '23503') {
         // foreign key violation - user doesn't exist
-        throw new AppError(404, 'Receiver user not found', 'USER_NOT_FOUND');
+        throw new AppError(404, 'We couldn\'t find that person.', 'USER_NOT_FOUND');
       }
       throw err;
     }
@@ -53,7 +53,7 @@ export class RaveService {
     );
 
     if (result.rowCount === 0) {
-      throw new AppError(404, 'Rave not found', 'RAVE_NOT_FOUND');
+      throw new AppError(404, 'We couldn\'t find that Rave.', 'RAVE_NOT_FOUND');
     }
 
     return { revoked: true };
@@ -69,7 +69,7 @@ export class RaveService {
     );
 
     if (countResult.rows.length === 0) {
-      throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+      throw new AppError(404, 'We couldn\'t find that person.', 'USER_NOT_FOUND');
     }
 
     const ravesResult = await query(

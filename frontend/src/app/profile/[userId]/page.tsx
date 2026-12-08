@@ -1,9 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { errorText } from '@/lib/errors';
 import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/components/Toast';
+import { SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
+import ErrorState from '@/components/ErrorState';
 import Link from 'next/link';
 
 interface Profile {
@@ -22,115 +26,154 @@ interface Profile {
   created_at: string;
 }
 
+function linkLabel(url: string, idx: number) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return `Link ${idx + 1}`;
+  }
+}
+
 export default function UserProfilePage() {
   const params = useParams();
   const userId = params.userId as string;
   const { user } = useAuth();
+  const toast = useToast();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [hasRaved, setHasRaved] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [retryable, setRetryable] = useState(true);
   const [raving, setRaving] = useState(false);
 
-  useEffect(() => {
-    loadProfile();
-    if (user) checkRaveStatus();
-  }, [userId, user]);
-
-  async function loadProfile() {
+  const loadProfile = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
       const data = await api.getProfile(userId);
       setProfile(data);
     } catch (err) {
-      console.error('Failed to load profile:', err);
+      if (err instanceof ApiError && err.status === 404) {
+        setError('This profile was removed or never existed.');
+        setRetryable(false);
+      } else {
+        setError(errorText(err, "Couldn't load this profile. Try again."));
+        setRetryable(true);
+      }
     } finally {
       setLoading(false);
     }
-  }
+  }, [userId]);
 
-  async function checkRaveStatus() {
-    try {
-      const res = await api.request(`/raves/check/${userId}`);
-      setHasRaved(res.hasRaved);
-    } catch {
-      // Not logged in or other error
-    }
-  }
+  useEffect(() => {
+    loadProfile();
+  }, [loadProfile]);
+
+  useEffect(() => {
+    if (!user) return;
+    api.request(`/raves/check/${userId}`).then((res) => setHasRaved(res.hasRaved)).catch(() => {});
+  }, [userId, user]);
 
   async function handleRave() {
+    if (!profile || raving) return;
+    const wasRaved = hasRaved;
+    const delta = wasRaved ? -1 : 1;
+    // Optimistic update, rolled back if the request fails
     setRaving(true);
+    setHasRaved(!wasRaved);
+    setProfile({ ...profile, total_raves: profile.total_raves + delta });
     try {
-      if (hasRaved) {
-        await api.revokeRave(userId);
-        setHasRaved(false);
-        if (profile) setProfile({ ...profile, total_raves: profile.total_raves - 1 });
-      } else {
-        await api.giveRave(userId);
-        setHasRaved(true);
-        if (profile) setProfile({ ...profile, total_raves: profile.total_raves + 1 });
-      }
-    } catch (err: any) {
-      alert(err.message || 'Action failed');
+      if (wasRaved) await api.revokeRave(userId);
+      else await api.giveRave(userId);
+    } catch (err) {
+      setHasRaved(wasRaved);
+      setProfile((p) => (p ? { ...p, total_raves: p.total_raves - delta } : p));
+      toast(errorText(err, "Couldn't update your Rave. Try again."));
     } finally {
       setRaving(false);
     }
   }
 
-  if (loading) return <div className="container" style={{ padding: '60px 20px' }}>Loading...</div>;
-  if (!profile) return <div className="container" style={{ padding: '60px 20px' }}>Profile not found.</div>;
+  if (loading) {
+    return (
+      <div className="container page" style={{ maxWidth: '700px' }} role="status" aria-label="Loading profile">
+        <SkeletonBlock width="25%" height={14} />
+        <div style={{ margin: '20px 0 8px' }}><SkeletonBlock width="55%" height={32} /></div>
+        <SkeletonBlock width="35%" height={14} />
+        <div style={{ marginTop: '32px' }}><SkeletonRows count={2} /></div>
+      </div>
+    );
+  }
+
+  if (error || !profile) {
+    return (
+      <div className="container page" style={{ maxWidth: '700px' }}>
+        <Link href="/feed" className="muted" style={{ fontSize: '14px' }}>Feed</Link>
+        <ErrorState message={error || 'This profile was removed or never existed.'} onRetry={retryable ? loadProfile : undefined} />
+      </div>
+    );
+  }
 
   return (
-    <div className="container" style={{ padding: '40px 20px', maxWidth: '700px' }}>
-      <Link href="/feed" style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>Back to Feed</Link>
+    <div className="container page" style={{ maxWidth: '700px' }}>
+      <nav aria-label="Breadcrumb" className="muted" style={{ fontSize: '14px', marginBottom: '20px' }}>
+        <Link href="/feed">Feed</Link> / <span>{profile.full_name}</span>
+      </nav>
 
-      <div className="card" style={{ marginTop: '16px' }}>
-        <div style={{ display: 'flex', gap: '20px', alignItems: 'flex-start' }}>
-          <div style={{ width: '100px', height: '100px', borderRadius: '50%', background: 'var(--surface-light)', flexShrink: 0 }} />
-          <div style={{ flex: 1 }}>
-            <h1 style={{ fontSize: '1.5rem' }}>{profile.full_name}</h1>
-            <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
-              {profile.primary_craft && <span className="badge">{profile.primary_craft}</span>}
-              {profile.secondary_craft && <span className="badge">{profile.secondary_craft}</span>}
-              <span className="badge badge-rave">{profile.total_raves} Raves</span>
-              {profile.home_city && <span className="badge">{profile.home_city}, {profile.home_state}</span>}
-            </div>
-
-            {user && user.id !== userId && (
-              <button
-                className={hasRaved ? 'btn-secondary' : 'btn-primary'}
-                style={{ marginTop: '16px' }}
-                onClick={handleRave}
-                disabled={raving}
-              >
-                {raving ? '...' : hasRaved ? 'Remove Rave' : 'Give Rave'}
-              </button>
-            )}
-          </div>
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px' }}>
+        <div>
+          <h1>{profile.full_name}</h1>
+          <p className="meta" style={{ marginTop: '8px' }}>
+            {profile.primary_craft && <span>{profile.primary_craft}</span>}
+            {profile.secondary_craft && <span>{profile.secondary_craft}</span>}
+            {profile.home_city && <span>{profile.home_city}, {profile.home_state}</span>}
+          </p>
         </div>
-
-        {profile.bio && (
-          <div style={{ marginTop: '24px' }}>
-            <h3 style={{ marginBottom: '8px' }}>About</h3>
-            <p style={{ color: 'var(--text-secondary)', lineHeight: '1.6' }}>{profile.bio}</p>
-          </div>
-        )}
-
-        {profile.portfolio_urls && profile.portfolio_urls.length > 0 && (
-          <div style={{ marginTop: '24px' }}>
-            <h3 style={{ marginBottom: '8px' }}>Portfolio</h3>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {profile.portfolio_urls.map((url: string, idx: number) => (
-                <a key={idx} href={url} target="_blank" rel="noopener noreferrer" className="badge" style={{ color: 'var(--primary)' }}>
-                  Link {idx + 1}
-                </a>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div style={{ marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--border)', fontSize: '13px', color: 'var(--text-secondary)' }}>
-          Member since {new Date(profile.created_at).toLocaleDateString()}
+        <div style={{ textAlign: 'right' }}>
+          <p className="big-number" style={{ color: 'var(--brass)' }} aria-live="polite">{profile.total_raves}</p>
+          <p className="muted" style={{ fontSize: '13px', marginTop: '4px' }}>Raves</p>
         </div>
-      </div>
+      </header>
+
+      {user && user.id !== userId && (
+        <button
+          className={hasRaved ? 'btn-secondary' : 'btn-primary'}
+          style={{ marginTop: '20px' }}
+          onClick={handleRave}
+          disabled={raving}
+          aria-pressed={hasRaved}
+        >
+          {hasRaved ? 'Raved. Undo' : 'Give a Rave'}
+        </button>
+      )}
+
+      <hr className="divider" />
+
+      <section>
+        <h2 style={{ marginBottom: '8px' }}>About</h2>
+        <p className={profile.bio ? '' : 'muted'} style={{ lineHeight: 1.65, maxWidth: '65ch' }}>
+          {profile.bio || 'No bio yet.'}
+        </p>
+      </section>
+
+      <section style={{ marginTop: '28px' }}>
+        <h2 style={{ marginBottom: '8px' }}>Portfolio</h2>
+        {profile.portfolio_urls && profile.portfolio_urls.length > 0 ? (
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {profile.portfolio_urls.map((url: string, idx: number) => (
+              <a key={idx} href={url} target="_blank" rel="noopener noreferrer" className="tag">
+                {linkLabel(url, idx)}
+              </a>
+            ))}
+          </div>
+        ) : (
+          <p className="muted">No portfolio links yet.</p>
+        )}
+      </section>
+
+      <p className="muted" style={{ marginTop: '36px', fontSize: '13px' }}>
+        Member since {new Date(profile.created_at).toLocaleDateString()}
+      </p>
     </div>
   );
 }

@@ -24,7 +24,7 @@ const fileFilter = (_req: any, file: Express.Multer.File, cb: multer.FileFilterC
   if (ALLOWED_TYPES.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new AppError(400, 'Invalid file type. Only JPEG, PNG, WebP, and GIF are allowed.', 'INVALID_FILE_TYPE') as any);
+    cb(new AppError(400, 'That file type is not supported. Use a JPEG, PNG, WebP or GIF image.', 'INVALID_FILE_TYPE') as any);
   }
 };
 

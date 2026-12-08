@@ -1,20 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View, Text, TouchableOpacity, StyleSheet, ScrollView,
-  ActivityIndicator, Alert, TextInput,
-} from 'react-native';
-import { useLocalSearchParams, Stack } from 'expo-router';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
-import { Colors, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { Colors, Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { SkeletonRows } from '../../src/components/Skeleton';
+import { ErrorState, errorText } from '../../src/components/ErrorState';
+import { ScreenHeader } from '../../src/components/ScreenHeader';
 
 export default function CrewCallDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const [call, setCall] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [applying, setApplying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [applied, setApplied] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
   const [dayRate, setDayRate] = useState('');
   const [note, setNote] = useState('');
   const [showApplyForm, setShowApplyForm] = useState(false);
@@ -25,88 +26,104 @@ export default function CrewCallDetailScreen() {
     try {
       const data = await api.getCrewCall(id!);
       setCall(data);
-    } catch (err) { console.error(err); }
-    finally { setLoading(false); }
+      setError(null);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setLoading(false);
+    }
   }
 
+  // Optimistic: show "Applied" immediately, roll back and reopen the form if it fails.
   async function handleApply() {
-    setApplying(true);
+    setApplyError(null);
+    setApplied(true);
+    setShowApplyForm(false);
+    setCall((c: any) => (c ? { ...c, application_count: (c.application_count || 0) + 1 } : c));
     try {
       await api.applyToCrewCall(id!, dayRate || undefined, note || undefined);
-      setApplied(true);
-      setShowApplyForm(false);
-      Alert.alert('Applied!', 'Your application has been sent. The producer will review it.');
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to apply');
-    } finally { setApplying(false); }
+      setApplied(false);
+      setShowApplyForm(true);
+      setCall((c: any) => (c ? { ...c, application_count: Math.max(0, (c.application_count || 1) - 1) } : c));
+      setApplyError(errorText(err));
+    }
   }
 
-  if (loading) return <View style={styles.center}><Stack.Screen options={{ title: 'Crew Call' }} /><ActivityIndicator size="large" color={Colors.primary} /></View>;
-  if (!call) return <View style={styles.center}><Text style={{ color: Colors.textSecondary }}>Not found</Text></View>;
+  const header = <ScreenHeader title="Crew call" />;
+  if (loading) return <View style={styles.container}>{header}<SkeletonRows count={3} /></View>;
+  if (!call) {
+    return (
+      <View style={styles.container}>
+        {header}
+        <ErrorState message={error || 'This crew call was closed or removed.'} onRetry={() => { setLoading(true); loadCall(); }} />
+      </View>
+    );
+  }
 
   const isPoster = user?.id === call.poster_id;
+  const dates = `${new Date(call.start_date).toLocaleDateString()} to ${new Date(call.end_date).toLocaleDateString()}`;
+  const place = call.location_city ? `${call.location_city}${call.location_state ? ', ' + call.location_state : ''}` : null;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Stack.Screen options={{ title: call.title, headerStyle: { backgroundColor: Colors.surface }, headerTintColor: Colors.textPrimary }} />
-
-      <View style={styles.card}>
-        {call.urgency === 'urgent' && <Text style={styles.urgentBadge}>URGENT</Text>}
+    <ScrollView style={styles.container}>
+      <ScreenHeader title={call.title} />
+      <View style={styles.section}>
+        <Text style={styles.craft}>
+          {(call.target_craft || '').toUpperCase()}
+          {call.urgency === 'urgent' ? <Text style={styles.urgent}>  URGENT</Text> : null}
+        </Text>
         <Text style={styles.title}>{call.title}</Text>
-        <Text style={styles.poster}>by {call.poster_name} ({call.poster_raves} Raves)</Text>
-
+        <Text style={styles.poster}>{call.poster_name} · {call.poster_raves} Raves</Text>
         <View style={styles.infoGrid}>
-          <InfoRow label="Role" value={call.target_craft} />
-          <InfoRow label="Dates" value={`${new Date(call.start_date).toLocaleDateString()} - ${new Date(call.end_date).toLocaleDateString()}`} />
-          {call.location_city && <InfoRow label="Location" value={`${call.location_city}${call.location_state ? ', ' + call.location_state : ''}`} />}
-          {call.day_rate && <InfoRow label="Day Rate" value={call.day_rate} />}
+          <InfoRow label="Dates" value={dates} />
+          {place && <InfoRow label="Location" value={place} />}
+          {call.day_rate && <InfoRow label="Day rate" value={call.day_rate} />}
           {call.radius_km && <InfoRow label="Radius" value={`${call.radius_km} km`} />}
         </View>
-
         {call.description && <Text style={styles.description}>{call.description}</Text>}
-
-        {call.required_skills && call.required_skills.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Required Skills</Text>
-            <View style={styles.chips}>{call.required_skills.map((s: string, i: number) => <Text key={i} style={styles.chip}>{s}</Text>)}</View>
-          </View>
-        )}
-
-        {call.required_equipment && call.required_equipment.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Required Equipment</Text>
-            <View style={styles.chips}>{call.required_equipment.map((e: string, i: number) => <Text key={i} style={styles.chip}>{e}</Text>)}</View>
-          </View>
-        )}
       </View>
 
-      {/* Apply Button */}
+      {call.required_skills && call.required_skills.length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>SKILLS</Text>
+          <Text style={styles.list}>{call.required_skills.join(' · ')}</Text>
+        </View>
+      )}
+      {call.required_equipment && call.required_equipment.length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>GEAR</Text>
+          <Text style={styles.list}>{call.required_equipment.join(' · ')}</Text>
+        </View>
+      )}
+
       {!isPoster && call.status === 'OPEN' && !applied && (
-        <View style={styles.card}>
+        <View style={styles.applyPanel}>
           {!showApplyForm ? (
-            <TouchableOpacity style={styles.applyBtn} onPress={() => setShowApplyForm(true)}>
-              <Text style={styles.applyBtnText}>Apply with One Tap</Text>
+            <TouchableOpacity style={styles.applyBtn} onPress={() => setShowApplyForm(true)} activeOpacity={0.7}>
+              <Text style={styles.applyBtnText}>Apply with one tap</Text>
             </TouchableOpacity>
           ) : (
             <View>
-              <Text style={styles.sectionTitle}>Your Application</Text>
-              <TextInput style={styles.input} placeholder="Your day rate (optional)" placeholderTextColor={Colors.textSecondary} value={dayRate} onChangeText={setDayRate} />
-              <TextInput style={[styles.input, { minHeight: 80 }]} placeholder="Short note (optional)" placeholderTextColor={Colors.textSecondary} value={note} onChangeText={setNote} multiline textAlignVertical="top" />
-              <TouchableOpacity style={styles.applyBtn} onPress={handleApply} disabled={applying}>
-                <Text style={styles.applyBtnText}>{applying ? 'Sending...' : 'Send Application'}</Text>
+              <Text style={styles.sectionTitle}>YOUR APPLICATION</Text>
+              <Text style={styles.fieldLabel}>Day rate</Text>
+              <TextInput style={styles.input} placeholder="e.g. 18,000 INR (optional)" placeholderTextColor={Colors.textSecondary} value={dayRate} onChangeText={setDayRate} />
+              <Text style={styles.fieldLabel}>Note</Text>
+              <TextInput style={[styles.input, { minHeight: 80 }]} placeholder="Gear you bring, availability (optional)" placeholderTextColor={Colors.textSecondary} value={note} onChangeText={setNote} multiline textAlignVertical="top" />
+              <TouchableOpacity style={styles.applyBtn} onPress={handleApply} activeOpacity={0.7}>
+                <Text style={styles.applyBtnText}>Send application</Text>
               </TouchableOpacity>
             </View>
           )}
+          {applyError ? <Text style={styles.error}>{applyError}</Text> : null}
         </View>
       )}
-
       {applied && (
-        <View style={[styles.card, { borderColor: Colors.success }]}>
-          <Text style={{ color: Colors.success, fontWeight: '600', textAlign: 'center' }}>Application Sent</Text>
+        <View style={styles.applyPanel}>
+          <Text style={styles.appliedText}>Applied. The producer has your profile and rate.</Text>
         </View>
       )}
-
-      <Text style={styles.footer}>{call.application_count} applications received</Text>
+      <Text style={styles.footer}>{call.application_count} applications so far</Text>
     </ScrollView>
   );
 }
@@ -122,23 +139,24 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Spacing.lg, paddingBottom: 40 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.background },
-  card: { backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, padding: Spacing.lg, marginBottom: Spacing.lg, borderWidth: 1, borderColor: Colors.border },
-  urgentBadge: { fontSize: 10, fontWeight: '700', color: Colors.error, backgroundColor: 'rgba(244,67,54,0.15)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, alignSelf: 'flex-start', marginBottom: 6, overflow: 'hidden' },
-  title: { fontSize: FontSize.xl, fontWeight: '700', color: Colors.textPrimary },
-  poster: { fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 4 },
+  section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
+  craft: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.primary, marginBottom: 2 },
+  urgent: { color: Colors.error },
+  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: Colors.textPrimary },
+  poster: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: Spacing.xs },
   infoGrid: { marginTop: Spacing.lg, gap: Spacing.sm },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  infoLabel: { fontSize: FontSize.sm, color: Colors.textSecondary },
-  infoValue: { fontSize: FontSize.sm, color: Colors.textPrimary, fontWeight: '500' },
-  description: { fontSize: FontSize.md, color: Colors.textPrimary, lineHeight: 22, marginTop: Spacing.lg },
-  section: { marginTop: Spacing.lg },
-  sectionTitle: { fontSize: FontSize.md, fontWeight: '600', color: Colors.textPrimary, marginBottom: Spacing.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs },
-  chip: { fontSize: FontSize.xs, color: Colors.primary, backgroundColor: 'rgba(108,99,255,0.12)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden' },
-  applyBtn: { backgroundColor: Colors.primary, borderRadius: BorderRadius.md, padding: Spacing.lg, alignItems: 'center', marginTop: Spacing.sm },
-  applyBtnText: { color: '#FFF', fontWeight: '700', fontSize: FontSize.lg },
-  input: { backgroundColor: Colors.surfaceLight, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.md, padding: Spacing.md, color: Colors.textPrimary, fontSize: FontSize.md, marginBottom: Spacing.md },
-  footer: { fontSize: FontSize.xs, color: Colors.textSecondary, textAlign: 'center', marginTop: Spacing.sm },
+  infoLabel: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary },
+  infoValue: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: Colors.textPrimary },
+  description: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textPrimary, lineHeight: 22, marginTop: Spacing.lg },
+  sectionTitle: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.textSecondary, marginBottom: Spacing.sm },
+  list: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textPrimary, lineHeight: 22 },
+  applyPanel: { margin: Spacing.lg, padding: Spacing.lg, backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, borderWidth: 1, borderColor: Colors.border },
+  applyBtn: { backgroundColor: Colors.primary, borderRadius: BorderRadius.md, padding: Spacing.lg, alignItems: 'center' },
+  applyBtnText: { fontFamily: Fonts.uiBold, color: Colors.onPrimary, fontSize: FontSize.lg },
+  fieldLabel: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: Colors.textSecondary, marginBottom: Spacing.xs },
+  input: { fontFamily: Fonts.ui, backgroundColor: Colors.surfaceLight, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.md, padding: Spacing.md, color: Colors.textPrimary, fontSize: FontSize.md, marginBottom: Spacing.md },
+  error: { fontFamily: Fonts.ui, color: Colors.error, fontSize: FontSize.sm, marginTop: Spacing.sm },
+  appliedText: { fontFamily: Fonts.uiMedium, color: Colors.success, textAlign: 'center' },
+  footer: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, textAlign: 'center', marginBottom: Spacing.xxl },
 });

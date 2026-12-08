@@ -33,7 +33,7 @@ export class JobService {
     if (user.totalRaves < 5) {
       throw new AppError(
         403,
-        'You need at least 5 Raves to post a job requirement. Earn Raves or upgrade to Pro.',
+        'You need 5 Raves to post a job. Collect Raves on your work, or upgrade to Pro.',
         'INSUFFICIENT_RAVES'
       );
     }
@@ -45,7 +45,7 @@ export class JobService {
     if (count && parseInt(count, 10) >= 10) {
       throw new AppError(
         429,
-        'Daily job posting limit reached (10/day). Upgrade to Pro for unlimited posts.',
+        'You\'ve posted 10 jobs today. Try again tomorrow, or upgrade to Pro for no limit.',
         'DAILY_LIMIT_REACHED'
       );
     }
@@ -68,7 +68,7 @@ export class JobService {
     if (currentCount >= limit) {
       throw new AppError(
         429,
-        `Daily comment limit reached (${limit}/day). Earn more Raves or upgrade to Pro.`,
+        `You've used all ${limit} pitches for today. Collect more Raves for a higher limit, or upgrade to Pro.`,
         'DAILY_LIMIT_REACHED'
       );
     }
@@ -178,7 +178,7 @@ export class JobService {
     );
 
     if (result.rows.length === 0) {
-      throw new AppError(404, 'Job posting not found', 'NOT_FOUND');
+      throw new AppError(404, 'This job was closed or removed.', 'NOT_FOUND');
     }
 
     return result.rows[0];
@@ -191,10 +191,10 @@ export class JobService {
     // Verify ownership
     const job = await query(`SELECT poster_id FROM job_postings WHERE id = $1`, [jobId]);
     if (job.rows.length === 0) {
-      throw new AppError(404, 'Job posting not found', 'NOT_FOUND');
+      throw new AppError(404, 'This job was closed or removed.', 'NOT_FOUND');
     }
     if (job.rows[0].poster_id !== userId) {
-      throw new AppError(403, 'You can only update your own job postings', 'FORBIDDEN');
+      throw new AppError(403, 'You can only edit jobs you posted.', 'FORBIDDEN');
     }
 
     const updates: string[] = [];
@@ -232,13 +232,13 @@ export class JobService {
     // Verify job exists and is open
     const job = await query(`SELECT id, status, poster_id FROM job_postings WHERE id = $1`, [jobId]);
     if (job.rows.length === 0) {
-      throw new AppError(404, 'Job posting not found', 'NOT_FOUND');
+      throw new AppError(404, 'This job was closed or removed.', 'NOT_FOUND');
     }
     if (job.rows[0].status !== 'OPEN') {
-      throw new AppError(400, 'This job posting is no longer accepting comments', 'JOB_CLOSED');
+      throw new AppError(400, 'This job is closed, so it is not taking pitches anymore.', 'JOB_CLOSED');
     }
     if (job.rows[0].poster_id === user.userId) {
-      throw new AppError(400, 'You cannot comment on your own job posting', 'SELF_COMMENT');
+      throw new AppError(400, 'You can\'t pitch on your own job.', 'SELF_COMMENT');
     }
 
     // Check daily limit
@@ -313,12 +313,12 @@ export class JobService {
     );
 
     if (comment.rows.length === 0) {
-      throw new AppError(404, 'Comment not found', 'NOT_FOUND');
+      throw new AppError(404, 'We couldn\'t find that pitch.', 'NOT_FOUND');
     }
 
     const { commenter_id, poster_id } = comment.rows[0];
     if (userId !== commenter_id && userId !== poster_id) {
-      throw new AppError(403, 'You can only delete your own comments or comments on your job posts', 'FORBIDDEN');
+      throw new AppError(403, 'You can only delete your own pitches, or pitches on jobs you posted.', 'FORBIDDEN');
     }
 
     await query(`DELETE FROM public_comments WHERE id = $1`, [commentId]);

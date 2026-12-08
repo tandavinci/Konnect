@@ -26,7 +26,7 @@ router.get('/:userId', async (req, res, next) => {
     );
 
     if (result.rows.length === 0) {
-      return next(new AppError(404, 'User not found', 'NOT_FOUND'));
+      return next(new AppError(404, 'We couldn\'t find that profile.', 'NOT_FOUND'));
     }
 
     return success(res, result.rows[0]);
@@ -53,7 +53,7 @@ router.put('/', authenticate, async (req, res, next) => {
       [userId, bio, JSON.stringify(portfolio_urls), headshot_url, primary_craft_id, secondary_craft_id]
     );
 
-    return success(res, { message: 'Profile updated' });
+    return success(res, { message: 'Profile saved' });
   } catch (err) {
     next(err);
   }

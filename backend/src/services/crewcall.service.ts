@@ -27,7 +27,7 @@ export class CrewCallService {
   }) {
     // Shield check: same as job posting
     if (user.accountTier === 0 && user.totalRaves < 5) {
-      throw new AppError(403, 'You need at least 5 Raves or a Pro/Studio tier to post a Crew Call.', 'INSUFFICIENT_RAVES');
+      throw new AppError(403, 'You need 5 Raves to post a crew call. Collect Raves on your work, or upgrade to Pro.', 'INSUFFICIENT_RAVES');
     }
 
     const locationPoint = (data.latitude && data.longitude)
@@ -72,7 +72,7 @@ export class CrewCallService {
    */
   async findMatchingCandidates(crewCallId: string, limit: number = 50) {
     const callResult = await query(`SELECT * FROM crew_calls WHERE id = $1`, [crewCallId]);
-    if (callResult.rows.length === 0) throw new AppError(404, 'Crew Call not found', 'NOT_FOUND');
+    if (callResult.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
     const call = callResult.rows[0];
 
     // Build the matching query with scoring
@@ -148,8 +148,8 @@ export class CrewCallService {
       await notificationService.create({
         userId: match.id,
         type: 'rave_received', // reusing type for now — could add 'crew_call_match'
-        title: '🎬 Crew Call Match!',
-        body: `"${crewCall.title}" needs a ${match.craft_name}. Tap to apply.`,
+        title: `Crew call near you: ${match.craft_name}`,
+        body: `"${crewCall.title}" needs a ${match.craft_name}. Open it to apply with one tap.`,
         data: { crewCallId: crewCall.id, type: 'crew_call_match' },
       });
     }
@@ -161,9 +161,9 @@ export class CrewCallService {
   async applyToCrewCall(userId: string, crewCallId: string, dayRate?: string, note?: string) {
     // Verify crew call exists and is open
     const call = await query(`SELECT id, status, poster_id, title FROM crew_calls WHERE id = $1`, [crewCallId]);
-    if (call.rows.length === 0) throw new AppError(404, 'Crew Call not found', 'NOT_FOUND');
-    if (call.rows[0].status !== 'OPEN') throw new AppError(400, 'This Crew Call is no longer open', 'CREW_CALL_CLOSED');
-    if (call.rows[0].poster_id === userId) throw new AppError(400, 'You cannot apply to your own Crew Call', 'SELF_APPLY');
+    if (call.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
+    if (call.rows[0].status !== 'OPEN') throw new AppError(400, 'This crew call is closed.', 'CREW_CALL_CLOSED');
+    if (call.rows[0].poster_id === userId) throw new AppError(400, 'You can\'t apply to your own crew call.', 'SELF_APPLY');
 
     try {
       const result = await query(
@@ -177,14 +177,14 @@ export class CrewCallService {
       notificationService.create({
         userId: call.rows[0].poster_id,
         type: 'comment_on_job',
-        title: 'New Crew Call Application!',
+        title: 'New application on your crew call',
         body: `${applicant.rows[0]?.full_name || 'Someone'} applied for "${call.rows[0].title}"`,
         data: { crewCallId, applicantId: userId, type: 'crew_call_application' },
       }).catch(() => {});
 
       return result.rows[0];
     } catch (err: any) {
-      if (err.code === '23505') throw new AppError(409, 'You have already applied to this Crew Call', 'ALREADY_APPLIED');
+      if (err.code === '23505') throw new AppError(409, 'You\'ve already applied to this crew call.', 'ALREADY_APPLIED');
       throw err;
     }
   }
@@ -195,8 +195,8 @@ export class CrewCallService {
   async getApplications(crewCallId: string, userId: string) {
     // Verify poster owns this crew call
     const call = await query(`SELECT poster_id FROM crew_calls WHERE id = $1`, [crewCallId]);
-    if (call.rows.length === 0) throw new AppError(404, 'Crew Call not found', 'NOT_FOUND');
-    if (call.rows[0].poster_id !== userId) throw new AppError(403, 'Only the poster can view applications', 'FORBIDDEN');
+    if (call.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
+    if (call.rows[0].poster_id !== userId) throw new AppError(403, 'Only the person who posted this call can see applications.', 'FORBIDDEN');
 
     const result = await query(
       `SELECT cca.*, u.full_name, u.total_raves,
@@ -225,8 +225,8 @@ export class CrewCallService {
        WHERE cca.id = $1`,
       [applicationId]
     );
-    if (app.rows.length === 0) throw new AppError(404, 'Application not found', 'NOT_FOUND');
-    if (app.rows[0].poster_id !== userId) throw new AppError(403, 'Only the poster can respond', 'FORBIDDEN');
+    if (app.rows.length === 0) throw new AppError(404, 'We couldn\'t find that application.', 'NOT_FOUND');
+    if (app.rows[0].poster_id !== userId) throw new AppError(403, 'Only the person who posted this call can respond.', 'FORBIDDEN');
 
     const status = accept ? 'accepted' : 'rejected';
     await query(
@@ -238,10 +238,10 @@ export class CrewCallService {
     notificationService.create({
       userId: app.rows[0].applicant_id,
       type: 'rave_received',
-      title: accept ? '🎉 Application Accepted!' : 'Application Update',
+      title: accept ? `You're booked: ${app.rows[0].title}` : 'Update on your application',
       body: accept
-        ? `You've been accepted for "${app.rows[0].title}". The team will be in touch.`
-        : `Your application for "${app.rows[0].title}" was not selected this time.`,
+        ? `You're confirmed for "${app.rows[0].title}". The poster will be in touch with call times.`
+        : `They went with someone else for "${app.rows[0].title}". New calls near you will show up here.`,
       data: { crewCallId: app.rows[0].crew_call_id, type: accept ? 'application_accepted' : 'application_rejected' },
     }).catch(() => {});
 
@@ -305,7 +305,7 @@ export class CrewCallService {
        WHERE cc.id = $1`,
       [crewCallId]
     );
-    if (result.rows.length === 0) throw new AppError(404, 'Crew Call not found', 'NOT_FOUND');
+    if (result.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
     return result.rows[0];
   }
 
@@ -338,7 +338,7 @@ export class CrewCallService {
       );
       return result.rows[0];
     } catch (err: any) {
-      if (err.code === '23505') throw new AppError(409, 'Skill already added', 'DUPLICATE');
+      if (err.code === '23505') throw new AppError(409, 'You\'ve already added that skill.', 'DUPLICATE');
       throw err;
     }
   }
@@ -361,7 +361,7 @@ export class CrewCallService {
       );
       return result.rows[0];
     } catch (err: any) {
-      if (err.code === '23505') throw new AppError(409, 'Equipment already added', 'DUPLICATE');
+      if (err.code === '23505') throw new AppError(409, 'You\'ve already added that gear.', 'DUPLICATE');
       throw err;
     }
   }

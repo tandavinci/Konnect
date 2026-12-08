@@ -19,11 +19,11 @@ router.post(
       const { other_user_id, job_id } = req.body;
 
       if (!other_user_id || !job_id) {
-        return next(new AppError(400, 'other_user_id and job_id are required', 'VALIDATION_ERROR'));
+        return next(new AppError(400, 'Pick a person and a job to start a conversation.', 'VALIDATION_ERROR'));
       }
 
       if (other_user_id === req.user!.userId) {
-        return next(new AppError(400, 'Cannot create a room with yourself', 'SELF_CHAT'));
+        return next(new AppError(400, 'You can\'t start a conversation with yourself.', 'SELF_CHAT'));
       }
 
       const room = await chatService.createRoom(

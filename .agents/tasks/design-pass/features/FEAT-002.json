@@ -1,0 +1,24 @@
+{
+  "type": "feat",
+  "acceptance_criteria": [
+    "npm run build in frontend succeeds",
+    "Ctrl/Cmd+K opens a command menu, Esc closes it and the notification drawer",
+    "Each page shows skeleton while loading, empty state when empty, error state with Retry when the backend is down",
+    "No emoji icons, gradients or box-shadow glows remain in frontend/src"
+  ],
+  "findings": "Done, uncommitted. npx tsc --noEmit exit 0; npm run build exit 0 (11 routes). Scan of frontend/src finds no gradients, box-shadows, emoji or old purple values. Interactive browser check (Ctrl+K, Esc, error states with backend stopped) was NOT run by this step; do it in the final check. Web palette/fonts live only in globals.css :root and layout.tsx (next/font Fraunces + Instrument_Sans via --font-fraunces/--font-instrument, mapped to --font-display/--font-ui). New: components/{Icon,Skeleton(SkeletonRows,SkeletonBlock),EmptyState,ErrorState,Toast(ToastProvider,useToast),useHotkeys,CommandMenu,NotificationDrawer,UserMenu,CreateJobForm,ChatRoomList,ChatThread}.tsx and lib/errors.ts (errorText: shows ApiError.message verbatim, network failures become 'Can't reach the server...'). Shortcuts: Ctrl/Cmd+K menu, ? help, g then f/j/d/m/p, n notifications drawer (window event konnect:toggle-notifications), / focuses [data-search] (Discover city input), Esc closes menu/drawer/create-job form/bio edit. /jobs?new=1 opens create form (wrapped in Suspense). Web copy: Feed page title is 'Feed' (was Rave Feed), Jobs 'Jobs', logout label 'Log out', 'Give a Rave'. Mobile should match: 'Log out', 'Send pitch', 'Post a job', empty/error strings in plan.md. Demo hint on login: 'Demo: dop@demo.com / demo123456'. Not done: no web feed rave button exists so no optimistic there; optimistic Rave is on /profile/[userId], optimistic pitch on /jobs/[jobId]. Chat send failure detection relies on socket.connected and the socket 'error' event (backend does not ack send_message). Home dashboard now calls getJobs and getRaveFeed (read-only).",
+  "steps": [
+    "Follow plan.md items 2, 3 and 4 in order, running npx tsc --noEmit in frontend after each.",
+    "Keep the palette and fonts only in globals.css :root and layout.tsx.",
+    "Do not add dependencies; Icon is inline SVG."
+  ],
+  "verification": [
+    "Run npx tsc --noEmit in c:\\GIT\\konnect\\frontend; expect exit 0",
+    "Run npm run build in c:\\GIT\\konnect\\frontend; expect success",
+    "Run npm run dev, log in as dop@demo.com, check /feed /jobs /discover /chat /profile, press Ctrl+K and Esc; stop backend and confirm error states"
+  ],
+  "blocked_reason": null,
+  "status": "completed",
+  "id": "FEAT-002",
+  "description": "Web redesign (plan.md items 2-4): Darkroom tokens, Fraunces+Instrument Sans, shared Icon/Skeleton/EmptyState/ErrorState/Toast components, NavHeader split with notification drawer, Ctrl/Cmd+K command menu and shortcuts, de-carded pages with skeleton/empty/error states, optimistic Rave and pitch, copy pass. Depends on nothing in FEAT-001 except copy tone."
+}

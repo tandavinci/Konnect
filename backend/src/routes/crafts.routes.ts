@@ -57,7 +57,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Craft not found' } });
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'We couldn\'t find that craft.' } });
     }
 
     return success(res, result.rows[0]);

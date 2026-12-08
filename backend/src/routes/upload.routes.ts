@@ -20,7 +20,7 @@ router.post(
     uploadSingle(req, res, (err) => {
       if (err) {
         if (err.code === 'LIMIT_FILE_SIZE') {
-          return next(new AppError(400, 'File too large. Maximum size is 5MB.', 'FILE_TOO_LARGE'));
+          return next(new AppError(400, 'That file is over 5 MB. Pick a smaller one.', 'FILE_TOO_LARGE'));
         }
         return next(err);
       }
@@ -30,7 +30,7 @@ router.post(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       if (!req.file) {
-        return next(new AppError(400, 'No file uploaded', 'NO_FILE'));
+        return next(new AppError(400, 'Choose a file to upload.', 'NO_FILE'));
       }
 
       const fileUrl = `/uploads/${req.file.filename}`;
@@ -67,10 +67,10 @@ router.post(
     uploadMultiple(req, res, (err) => {
       if (err) {
         if (err.code === 'LIMIT_FILE_SIZE') {
-          return next(new AppError(400, 'File too large. Maximum size is 5MB per file.', 'FILE_TOO_LARGE'));
+          return next(new AppError(400, 'One of the files is over 5 MB. Pick smaller ones.', 'FILE_TOO_LARGE'));
         }
         if (err.code === 'LIMIT_UNEXPECTED_FILE') {
-          return next(new AppError(400, 'Too many files. Maximum 10 files per upload.', 'TOO_MANY_FILES'));
+          return next(new AppError(400, 'You can upload up to 10 files at a time.', 'TOO_MANY_FILES'));
         }
         return next(err);
       }
@@ -81,7 +81,7 @@ router.post(
     try {
       const files = req.files as Express.Multer.File[];
       if (!files || files.length === 0) {
-        return next(new AppError(400, 'No files uploaded', 'NO_FILE'));
+        return next(new AppError(400, 'Choose at least one file to upload.', 'NO_FILE'));
       }
 
       const uploadedUrls = files.map((file) => `/uploads/${file.filename}`);

@@ -1,69 +1,89 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
+import { errorText } from '@/lib/errors';
+import Icon from './Icon';
+import NotificationDrawer, { Notification } from './NotificationDrawer';
+import UserMenu from './UserMenu';
+import { TOGGLE_NOTIFICATIONS_EVENT } from './CommandMenu';
+
+const navLinks = [
+  { href: '/feed', label: 'Feed' },
+  { href: '/jobs', label: 'Jobs' },
+  { href: '/discover', label: 'Discover' },
+  { href: '/chat', label: 'Messages' },
+];
 
 export default function NavHeader() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const pathname = usePathname();
   const [unreadCount, setUnreadCount] = useState(0);
-  const [showNotifications, setShowNotifications] = useState(false);
-  const [notifications, setNotifications] = useState<any[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [notifError, setNotifError] = useState('');
+  const bellRef = useRef<HTMLButtonElement>(null);
 
   const isAuthPage = pathname.startsWith('/auth');
 
   useEffect(() => {
-    if (user) {
-      loadUnreadCount();
-      const socket = getSocket();
-      if (socket) {
-        socket.on('notification', (notif: any) => {
-          setUnreadCount((prev) => prev + 1);
-          setNotifications((prev) => [notif, ...prev].slice(0, 10));
-        });
-        return () => { socket.off('notification'); };
-      }
-    }
+    if (!user) return;
+    api.getUnreadCount().then((data) => setUnreadCount(data.unread_count)).catch(() => {});
+    const socket = getSocket();
+    if (!socket) return;
+    socket.on('notification', (notif: Notification) => {
+      setUnreadCount((prev) => prev + 1);
+      setNotifications((prev) => [notif, ...prev].slice(0, 20));
+    });
+    return () => { socket.off('notification'); };
   }, [user]);
 
-  async function loadUnreadCount() {
+  const loadNotifications = useCallback(async () => {
+    setNotifLoading(true);
+    setNotifError('');
     try {
-      const data = await api.getUnreadCount();
-      setUnreadCount(data.unread_count);
-    } catch {}
-  }
-
-  async function toggleNotifications() {
-    setShowNotifications(!showNotifications);
-    if (!showNotifications) {
-      try {
-        const result = await api.getNotifications();
-        setNotifications(result.data || []);
-      } catch {}
+      const result = await api.getNotifications();
+      setNotifications(result.data || []);
+    } catch (err) {
+      setNotifError(errorText(err, "Couldn't load notifications. Try again."));
+    } finally {
+      setNotifLoading(false);
     }
-  }
+  }, []);
+
+  const toggleDrawer = useCallback(() => {
+    setDrawerOpen((open) => {
+      if (!open) loadNotifications();
+      return !open;
+    });
+  }, [loadNotifications]);
+
+  useEffect(() => {
+    if (!user) return;
+    window.addEventListener(TOGGLE_NOTIFICATIONS_EVENT, toggleDrawer);
+    return () => window.removeEventListener(TOGGLE_NOTIFICATIONS_EVENT, toggleDrawer);
+  }, [user, toggleDrawer]);
 
   async function markAllRead() {
+    const before = notifications;
+    const beforeCount = unreadCount;
+    setUnreadCount(0);
+    setNotifications((prev) => prev.map((n) => ({ ...n, read_at: n.read_at || new Date().toISOString() })));
     try {
       await api.markAllNotificationsRead();
-      setUnreadCount(0);
-      setNotifications((prev) => prev.map((n) => ({ ...n, read_at: new Date().toISOString() })));
-    } catch {}
+    } catch {
+      setNotifications(before);
+      setUnreadCount(beforeCount);
+    }
   }
 
   // Don't render nav on auth pages
   if (isAuthPage) return null;
-
-  const navLinks = [
-    { href: '/feed', label: 'Feed' },
-    { href: '/jobs', label: 'Jobs' },
-    { href: '/discover', label: 'Discover' },
-    { href: '/chat', label: 'Messages' },
-  ];
 
   return (
     <header className="nav-header">
@@ -89,84 +109,44 @@ export default function NavHeader() {
         <div className="nav-actions">
           {user ? (
             <div className="nav-user">
-              {/* Notification Bell */}
-              <div style={{ position: 'relative' }}>
-                <button
-                  className="btn-secondary"
-                  style={{ padding: '6px 10px', fontSize: '16px', position: 'relative' }}
-                  onClick={toggleNotifications}
-                  aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
-                >
-                  &#128276;
-                  {unreadCount > 0 && (
-                    <span style={{
-                      position: 'absolute', top: '-4px', right: '-4px',
-                      background: 'var(--secondary)', color: 'white',
-                      borderRadius: '10px', padding: '1px 5px', fontSize: '10px', fontWeight: 'bold',
-                    }}>
-                      {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
-                  )}
-                </button>
-
-                {showNotifications && (
-                  <div className="notification-dropdown">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
-                      <strong style={{ fontSize: '14px' }}>Notifications</strong>
-                      {unreadCount > 0 && (
-                        <button onClick={markAllRead} style={{ fontSize: '12px', color: 'var(--primary)', background: 'none', padding: 0 }}>
-                          Mark all read
-                        </button>
-                      )}
-                    </div>
-                    <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
-                      {notifications.length === 0 ? (
-                        <p style={{ padding: '20px 16px', color: 'var(--text-secondary)', fontSize: '13px', textAlign: 'center' }}>
-                          No notifications yet
-                        </p>
-                      ) : (
-                        notifications.map((notif) => (
-                          <div
-                            key={notif.id}
-                            style={{
-                              padding: '10px 16px',
-                              borderBottom: '1px solid var(--border)',
-                              background: notif.read_at ? 'transparent' : 'rgba(108, 99, 255, 0.05)',
-                            }}
-                          >
-                            <p style={{ fontSize: '13px', fontWeight: notif.read_at ? 400 : 600 }}>{notif.title}</p>
-                            {notif.body && <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>{notif.body}</p>}
-                            <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                              {new Date(notif.created_at).toLocaleString()}
-                            </p>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <Link href="/profile" className={`nav-link ${pathname === '/profile' ? 'nav-link-active' : ''}`}>
-                <span className="nav-avatar" aria-label="Profile" />
-                <span className="nav-username">{user.full_name.split(' ')[0]}</span>
-              </Link>
-              <button className="btn-secondary nav-logout" onClick={logout}>
-                Logout
+              <button
+                ref={bellRef}
+                className="icon-btn"
+                onClick={toggleDrawer}
+                aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
+                aria-expanded={drawerOpen}
+              >
+                <Icon name="bell" size={20} />
+                {unreadCount > 0 && <span className="count">{unreadCount > 9 ? '9+' : unreadCount}</span>}
               </button>
+              <UserMenu />
             </div>
           ) : (
             <div className="nav-auth-links">
               <Link href="/auth/login">
-                <button className="btn-secondary">Log In</button>
+                <button className="btn-secondary">Log in</button>
               </Link>
               <Link href="/auth/register">
-                <button className="btn-primary">Sign Up</button>
+                <button className="btn-primary">Sign up</button>
               </Link>
             </div>
           )}
         </div>
       </div>
+
+      {user && (
+        <NotificationDrawer
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          notifications={notifications}
+          unreadCount={unreadCount}
+          loading={notifLoading}
+          error={notifError}
+          onRetry={loadNotifications}
+          onMarkAllRead={markAllRead}
+          returnFocusTo={bellRef}
+        />
+      )}
     </header>
   );
 }

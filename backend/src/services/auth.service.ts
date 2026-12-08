@@ -16,7 +16,7 @@ export class AuthService {
     // Check if user already exists
     const existing = await query(`SELECT id FROM users WHERE email = $1`, [data.email]);
     if (existing.rows.length > 0) {
-      throw new AppError(409, 'An account with this email already exists', 'EMAIL_EXISTS');
+      throw new AppError(409, 'There\'s already an account with that email. Log in instead.', 'EMAIL_EXISTS');
     }
 
     // Hash password
@@ -59,7 +59,7 @@ export class AuthService {
     );
 
     if (result.rows.length === 0) {
-      throw new AppError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
+      throw new AppError(401, 'That email and password don\'t match. Check both and try again.', 'INVALID_CREDENTIALS');
     }
 
     const user = result.rows[0];
@@ -67,7 +67,7 @@ export class AuthService {
     // Verify password
     const isValid = await bcrypt.compare(password, user.password_hash);
     if (!isValid) {
-      throw new AppError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
+      throw new AppError(401, 'That email and password don\'t match. Check both and try again.', 'INVALID_CREDENTIALS');
     }
 
     // Generate tokens
@@ -104,7 +104,7 @@ export class AuthService {
     );
 
     if (tokenResult.rows.length === 0) {
-      throw new AppError(401, 'Invalid refresh token', 'INVALID_REFRESH_TOKEN');
+      throw new AppError(401, 'Your session is no longer valid. Log in again.', 'INVALID_REFRESH_TOKEN');
     }
 
     const tokenRecord = tokenResult.rows[0];
@@ -113,7 +113,7 @@ export class AuthService {
     if (new Date(tokenRecord.expires_at) < new Date()) {
       // Delete expired token
       await query(`DELETE FROM refresh_tokens WHERE id = $1`, [tokenRecord.id]);
-      throw new AppError(401, 'Refresh token has expired', 'REFRESH_TOKEN_EXPIRED');
+      throw new AppError(401, 'Your session has expired. Log in again.', 'REFRESH_TOKEN_EXPIRED');
     }
 
     // Delete the used refresh token (rotation)
@@ -148,12 +148,12 @@ export class AuthService {
   async changePassword(userId: string, currentPassword: string, newPassword: string) {
     const result = await query(`SELECT password_hash FROM users WHERE id = $1`, [userId]);
     if (result.rows.length === 0) {
-      throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+      throw new AppError(404, 'We couldn\'t find that account.', 'USER_NOT_FOUND');
     }
 
     const isValid = await bcrypt.compare(currentPassword, result.rows[0].password_hash);
     if (!isValid) {
-      throw new AppError(401, 'Current password is incorrect', 'INVALID_PASSWORD');
+      throw new AppError(401, 'Your current password is wrong. Check it and try again.', 'INVALID_PASSWORD');
     }
 
     const newHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
@@ -162,7 +162,7 @@ export class AuthService {
     // Invalidate all refresh tokens for this user
     await query(`DELETE FROM refresh_tokens WHERE user_id = $1`, [userId]);
 
-    return { message: 'Password changed successfully' };
+    return { message: 'Password changed' };
   }
 
   /**
@@ -170,7 +170,7 @@ export class AuthService {
    */
   async logout(userId: string) {
     await query(`DELETE FROM refresh_tokens WHERE user_id = $1`, [userId]);
-    return { message: 'Logged out successfully' };
+    return { message: 'Logged out' };
   }
 
   /**
@@ -191,7 +191,7 @@ export class AuthService {
     );
 
     if (result.rows.length === 0) {
-      throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+      throw new AppError(404, 'We couldn\'t find that account.', 'USER_NOT_FOUND');
     }
 
     return result.rows[0];

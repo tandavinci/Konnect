@@ -1,8 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { api } from '@/lib/api';
+import { errorText } from '@/lib/errors';
 import Link from 'next/link';
+import { SkeletonRows } from '@/components/Skeleton';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
 
 interface FeedItem {
   id: string;
@@ -20,59 +24,72 @@ interface FeedItem {
 export default function FeedPage() {
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [page, setPage] = useState(1);
 
-  useEffect(() => {
-    loadFeed();
-  }, [page]);
-
-  async function loadFeed() {
+  const loadFeed = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      setLoading(true);
       const result = await api.getRaveFeed(page);
       setFeed(result.data || []);
     } catch (err) {
-      console.error('Failed to load feed:', err);
+      setError(errorText(err, "Couldn't load the feed. Try again."));
     } finally {
       setLoading(false);
     }
-  }
+  }, [page]);
+
+  useEffect(() => {
+    loadFeed();
+  }, [loadFeed]);
 
   return (
-    <div className="container" style={{ padding: '40px 20px' }}>
-      <header style={{ marginBottom: '32px' }}>
-        <h1>Rave Feed</h1>
-        <p style={{ color: 'var(--text-secondary)' }}>Trending filmmakers by Rave velocity</p>
+    <div className="container page">
+      <header className="page-head">
+        <div>
+          <h1>Feed</h1>
+          <p>Filmmakers whose work is getting Raves right now.</p>
+        </div>
       </header>
 
       {loading ? (
-        <p>Loading feed...</p>
+        <SkeletonRows count={5} label="Loading feed" />
+      ) : error ? (
+        <ErrorState message={error} onRetry={loadFeed} />
+      ) : feed.length === 0 ? (
+        <EmptyState
+          title={page === 1 ? 'No raves yet.' : 'That is the end of the feed.'}
+          help={page === 1 ? "Be the first to rave someone's work." : undefined}
+          action={page > 1 ? <button className="btn-secondary" onClick={() => setPage(1)}>Back to first page</button> : undefined}
+        />
       ) : (
-        <div style={{ display: 'grid', gap: '16px' }}>
+        <div className="row-list">
           {feed.map((item) => (
-            <Link key={item.id} href={`/profile/${item.id}`} style={{ textDecoration: 'none' }}>
-              <div className="card" style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-                <div style={{ width: '60px', height: '60px', borderRadius: '50%', background: 'var(--surface-light)', flexShrink: 0 }} />
-                <div style={{ flex: 1 }}>
-                  <h3>{item.full_name}</h3>
-                  <div style={{ display: 'flex', gap: '8px', marginTop: '4px', flexWrap: 'wrap' }}>
-                    {item.craft_name && <span className="badge">{item.craft_name}</span>}
-                    <span className="badge badge-rave">{item.total_raves} Raves</span>
-                    {item.home_city && <span className="badge">{item.home_city}</span>}
-                  </div>
-                  {item.bio && <p style={{ color: 'var(--text-secondary)', marginTop: '8px', fontSize: '14px' }}>{item.bio.substring(0, 120)}...</p>}
-                </div>
-              </div>
+            <Link key={item.id} href={`/profile/${item.id}`} className="row">
+              <h3>{item.full_name}</h3>
+              <p className="meta" style={{ marginTop: '2px' }}>
+                {item.craft_name && <span>{item.craft_name}</span>}
+                <span className="rave-count">{item.total_raves} Raves</span>
+                {item.home_city && <span>{item.home_city}</span>}
+              </p>
+              {item.bio && (
+                <p className="muted" style={{ marginTop: '8px', fontSize: '14px', maxWidth: '70ch' }}>
+                  {item.bio.length > 140 ? `${item.bio.substring(0, 140)}…` : item.bio}
+                </p>
+              )}
             </Link>
           ))}
         </div>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', marginTop: '32px' }}>
-        <button className="btn-secondary" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1}>Previous</button>
-        <span style={{ alignSelf: 'center', color: 'var(--text-secondary)' }}>Page {page}</span>
-        <button className="btn-secondary" onClick={() => setPage(page + 1)}>Next</button>
-      </div>
+      {!error && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginTop: '28px' }}>
+          <button className="btn-secondary" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1 || loading}>Previous</button>
+          <span className="muted">Page {page}</span>
+          <button className="btn-secondary" onClick={() => setPage(page + 1)} disabled={loading || feed.length === 0}>Next</button>
+        </div>
+      )}
     </div>
   );
 }

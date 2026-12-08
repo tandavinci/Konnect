@@ -1,30 +1,48 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
+import { errorText } from '@/lib/errors';
+import { useToast } from '@/components/Toast';
+import { SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
+import ErrorState from '@/components/ErrorState';
 import Link from 'next/link';
 
 export default function ProfilePage() {
-  const { user, refreshUser } = useAuth();
+  const { user, loading: authLoading, refreshUser } = useAuth();
+  const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [bio, setBio] = useState('');
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (user) {
-      loadFullProfile();
-    }
-  }, [user]);
-
-  async function loadFullProfile() {
+  const loadFullProfile = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
       const profile = await api.getMe();
       setBio(profile.bio || '');
     } catch (err) {
-      console.error('Failed to load profile:', err);
+      setError(errorText(err, "Couldn't load your profile. Try again."));
+    } finally {
+      setLoading(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    if (user) loadFullProfile();
+  }, [user, loadFullProfile]);
+
+  useEffect(() => {
+    if (!editing) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setEditing(false);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editing]);
 
   async function handleSave() {
     setSaving(true);
@@ -33,90 +51,97 @@ export default function ProfilePage() {
       setEditing(false);
       refreshUser();
     } catch (err) {
-      console.error('Failed to save profile:', err);
+      toast(errorText(err, "Couldn't save your changes. Check your connection and try again."));
     } finally {
       setSaving(false);
     }
   }
 
+  if (authLoading) {
+    return (
+      <div className="container page" style={{ maxWidth: '700px' }} role="status" aria-label="Loading profile">
+        <SkeletonBlock width="50%" height={32} />
+        <div style={{ marginTop: '24px' }}><SkeletonRows count={2} /></div>
+      </div>
+    );
+  }
+
   if (!user) {
     return (
-      <div className="container" style={{ padding: '60px 20px', textAlign: 'center' }}>
-        <p>Please <Link href="/auth/login">log in</Link> to view your profile.</p>
+      <div className="container page" style={{ maxWidth: '700px' }}>
+        <p>Log in to see your profile. <Link href="/auth/login">Log in</Link></p>
       </div>
     );
   }
 
   const tierLabel = ['Free', 'Pro', 'Studio'][user.account_tier] || 'Free';
+  const canPost = user.account_tier > 0 || user.total_raves >= 5;
 
   return (
-    <div className="container" style={{ padding: '40px 20px', maxWidth: '700px' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
-        <h1>My Profile</h1>
+    <div className="container page" style={{ maxWidth: '700px' }}>
+      <header style={{ marginBottom: '28px' }}>
+        <h1>{user.full_name}</h1>
+        <p className="meta" style={{ marginTop: '8px' }}>
+          {user.primary_craft && <span>{user.primary_craft}</span>}
+          {user.home_city && <span>{user.home_city}</span>}
+          <span>{user.email}</span>
+        </p>
       </header>
 
-      <div className="card" style={{ marginBottom: '24px' }}>
-        <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-          <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'var(--surface-light)', flexShrink: 0 }} />
-          <div>
-            <h2>{user.full_name}</h2>
-            <p style={{ color: 'var(--text-secondary)', marginTop: '4px' }}>{user.email}</p>
-            <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-              <span className="badge badge-rave">{user.total_raves} Raves</span>
-              <span className="badge">{tierLabel}</span>
-              {user.primary_craft && <span className="badge">{user.primary_craft}</span>}
-              {user.home_city && <span className="badge">{user.home_city}</span>}
-            </div>
-          </div>
+      <section aria-labelledby="stats-heading" style={{ display: 'flex', gap: '48px', flexWrap: 'wrap' }}>
+        <h2 id="stats-heading" style={{ position: 'absolute', left: '-9999px' }}>Account</h2>
+        <div>
+          <p className="big-number" style={{ color: 'var(--brass)' }}>{user.total_raves}</p>
+          <p className="muted" style={{ fontSize: '13px', marginTop: '4px' }}>Raves</p>
         </div>
-      </div>
-
-      <div className="card" style={{ marginBottom: '24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <h3>Bio</h3>
-          {!editing && <button className="btn-secondary" style={{ padding: '6px 14px', fontSize: '13px' }} onClick={() => setEditing(true)}>Edit</button>}
+        <div>
+          <p className="big-number">{tierLabel}</p>
+          <p className="muted" style={{ fontSize: '13px', marginTop: '4px' }}>Plan</p>
         </div>
+        <div>
+          <p className="big-number">{canPost ? 'Yes' : `${Math.max(0, 5 - user.total_raves)} to go`}</p>
+          <p className="muted" style={{ fontSize: '13px', marginTop: '4px' }}>Can post jobs</p>
+        </div>
+      </section>
 
-        {editing ? (
+      <hr className="divider" />
+
+      <section aria-labelledby="bio-heading">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '12px' }}>
+          <h2 id="bio-heading">Bio</h2>
+          {!editing && !loading && !error && (
+            <button className="btn-secondary" style={{ padding: '6px 14px', fontSize: '13px' }} onClick={() => setEditing(true)}>Edit</button>
+          )}
+        </div>
+        {loading ? (
+          <SkeletonRows count={1} label="Loading bio" />
+        ) : error ? (
+          <ErrorState message={error} onRetry={loadFullProfile} />
+        ) : editing ? (
           <div>
+            <label htmlFor="bio" className="field-label">About you</label>
             <textarea
+              id="bio"
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              rows={4}
+              rows={5}
+              autoFocus
               style={{ marginBottom: '12px', resize: 'vertical' }}
-              placeholder="Tell others about your experience, style, and what you're looking for..."
+              placeholder="Your craft, the gear you own, recent credits, and where you're based."
             />
             <div style={{ display: 'flex', gap: '12px' }}>
               <button className="btn-primary" onClick={handleSave} disabled={saving}>
-                {saving ? 'Saving...' : 'Save'}
+                {saving ? 'Saving' : 'Save'}
               </button>
               <button className="btn-secondary" onClick={() => setEditing(false)}>Cancel</button>
             </div>
           </div>
         ) : (
-          <p style={{ color: bio ? 'var(--text-primary)' : 'var(--text-secondary)', lineHeight: '1.6' }}>
-            {bio || 'No bio yet. Click Edit to add one.'}
+          <p className={bio ? '' : 'muted'} style={{ lineHeight: 1.65, maxWidth: '65ch' }}>
+            {bio || 'No bio yet. Add your craft, gear and recent credits so producers know what you bring.'}
           </p>
         )}
-      </div>
-
-      <div className="card">
-        <h3 style={{ marginBottom: '16px' }}>Account Stats</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px', textAlign: 'center' }}>
-          <div>
-            <p style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--primary)' }}>{user.total_raves}</p>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>Raves</p>
-          </div>
-          <div>
-            <p style={{ fontSize: '2rem', fontWeight: 'bold' }}>{tierLabel}</p>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>Tier</p>
-          </div>
-          <div>
-            <p style={{ fontSize: '2rem', fontWeight: 'bold' }}>{user.total_raves >= 5 ? 'Yes' : 'No'}</p>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>Can Post Jobs</p>
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

@@ -71,7 +71,7 @@ router.post('/:teamId/messages', authenticate, async (req: Request, res: Respons
   try {
     const { message_text } = req.body;
     if (!message_text || !message_text.trim()) {
-      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Message cannot be empty' } });
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Write a message before sending.' } });
     }
     const message = await teamService.sendMessage(req.params.teamId, req.user!.userId, message_text.trim());
     return created(res, message);

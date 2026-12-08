@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
 import { Tabs, Redirect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import { api } from '../../src/lib/api';
 import { getSocket } from '../../src/lib/socket';
 import { registerForPushNotifications } from '../../src/lib/notifications';
 import { showLocalNotification } from '../../src/lib/notifications';
-import { Colors } from '../../src/constants/theme';
+import { Colors, Fonts } from '../../src/constants/theme';
+import { SkeletonRows } from '../../src/components/Skeleton';
 
 function NotificationBell() {
   const router = useRouter();
@@ -44,12 +45,12 @@ function NotificationBell() {
       {unread > 0 && (
         <View style={{
           position: 'absolute', top: -4, right: -6,
-          backgroundColor: Colors.secondary,
+          backgroundColor: Colors.primary,
           borderRadius: 8, minWidth: 16, height: 16,
           justifyContent: 'center', alignItems: 'center',
           paddingHorizontal: 3,
         }}>
-          <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
+          <Text style={{ color: Colors.onPrimary, fontSize: 9, fontFamily: Fonts.uiBold }}>
             {unread > 9 ? '9+' : unread}
           </Text>
         </View>
@@ -63,9 +64,7 @@ export default function TabsLayout() {
 
   if (loading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.background }}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
+      <SkeletonRows />
     );
   }
 
@@ -78,14 +77,16 @@ export default function TabsLayout() {
       screenOptions={{
         tabBarActiveTintColor: Colors.primary,
         tabBarInactiveTintColor: Colors.textSecondary,
+        tabBarLabelStyle: { fontFamily: Fonts.uiMedium, fontSize: 11 },
         tabBarStyle: {
-          backgroundColor: Colors.surface,
+          backgroundColor: Colors.background,
           borderTopColor: Colors.border,
           borderTopWidth: 1,
         },
         headerStyle: {
-          backgroundColor: Colors.surface,
+          backgroundColor: Colors.background,
         },
+        headerTitleStyle: { fontFamily: Fonts.displayBold },
         headerTintColor: Colors.textPrimary,
         headerShadowVisible: false,
         headerRight: () => <NotificationBell />,
@@ -115,7 +116,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="chat"
         options={{
-          title: 'Chat',
+          title: 'Messages',
           tabBarIcon: ({ color, size }) => <Ionicons name="chatbubbles-outline" size={size} color={color} />,
         }}
       />
@@ -129,3 +130,4 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+

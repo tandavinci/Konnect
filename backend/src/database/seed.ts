@@ -13,7 +13,7 @@ async function seed() {
     const users = [
       { email: 'director@demo.com', name: 'Arun Sharma', tier: 0 },
       { email: 'dop@demo.com', name: 'Priya Nair', tier: 1 },
-      { email: 'studio@demo.com', name: 'FilmCraft Studios', tier: 2 },
+      { email: 'studio@demo.com', name: 'Lantern Reel Films', tier: 2 },
       { email: 'editor@demo.com', name: 'Rahul Verma', tier: 0 },
       { email: 'actor@demo.com', name: 'Meera Kapoor', tier: 0 },
     ];

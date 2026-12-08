@@ -1,9 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect, useCallback } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
+import { errorText } from '@/lib/errors';
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
+import CreateJobForm from '@/components/CreateJobForm';
+import { SkeletonRows } from '@/components/Skeleton';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
 
 interface Job {
   id: string;
@@ -19,133 +25,97 @@ interface Job {
 }
 
 export default function JobsPage() {
-  const { user } = useAuth();
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showCreateForm, setShowCreateForm] = useState(false);
-
-  useEffect(() => {
-    loadJobs();
-  }, []);
-
-  async function loadJobs() {
-    try {
-      setLoading(true);
-      const result = await api.getJobs({ status: 'OPEN' });
-      setJobs(result.data || []);
-    } catch (err) {
-      console.error('Failed to load jobs:', err);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   return (
-    <div className="container" style={{ padding: '40px 20px' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
-        <div>
-          <h1>Job Board</h1>
-          <p style={{ color: 'var(--text-secondary)' }}>Open requirements looking for crew</p>
-        </div>
-        <div style={{ display: 'flex', gap: '12px' }}>
-          {user && (
-            <button className="btn-primary" onClick={() => setShowCreateForm(!showCreateForm)}>
-              Post a Job
-            </button>
-          )}
-        </div>
-      </header>
-
-      {showCreateForm && <CreateJobForm onCreated={() => { setShowCreateForm(false); loadJobs(); }} />}
-
-      {loading ? (
-        <p>Loading jobs...</p>
-      ) : (
-        <div style={{ display: 'grid', gap: '16px' }}>
-          {jobs.map((job) => (
-            <Link key={job.id} href={`/jobs/${job.id}`} style={{ textDecoration: 'none' }}>
-              <div className="card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <div>
-                    <h3>{job.title}</h3>
-                    <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginTop: '4px' }}>
-                      by {job.poster_name} ({job.poster_raves} Raves)
-                    </p>
-                  </div>
-                  <span className="badge">{job.target_craft || job.department}</span>
-                </div>
-                <p style={{ color: 'var(--text-secondary)', marginTop: '12px', fontSize: '14px' }}>
-                  {job.description.substring(0, 200)}...
-                </p>
-                <div style={{ display: 'flex', gap: '16px', marginTop: '12px', fontSize: '13px', color: 'var(--text-secondary)' }}>
-                  <span>{job.comment_count} pitches</span>
-                  <span>{new Date(job.created_at).toLocaleDateString()}</span>
-                </div>
-              </div>
-            </Link>
-          ))}
-
-          {jobs.length === 0 && <p style={{ color: 'var(--text-secondary)' }}>No open jobs yet.</p>}
-        </div>
-      )}
-    </div>
+    <Suspense fallback={<div className="container page"><SkeletonRows count={4} /></div>}>
+      <JobsContent />
+    </Suspense>
   );
 }
 
-function CreateJobForm({ onCreated }: { onCreated: () => void }) {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [craftId, setCraftId] = useState(0);
-  const [crafts, setCrafts] = useState<{ id: number; craft_name: string; department: string }[]>([]);
+function JobsContent() {
+  const { user } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(false);
 
   useEffect(() => {
-    api.getCrafts().then((data) => {
-      setCrafts(data.crafts || []);
-      if (data.crafts?.length > 0) setCraftId(data.crafts[0].id);
-    }).catch(() => {});
+    if (searchParams.get('new') === '1' && user) setShowCreateForm(true);
+  }, [searchParams, user]);
+
+  const loadJobs = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await api.getJobs({ status: 'OPEN' });
+      setJobs(result.data || []);
+    } catch (err) {
+      setError(errorText(err, "Couldn't load jobs. Try again."));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setSubmitting(true);
+  useEffect(() => {
+    loadJobs();
+  }, [loadJobs]);
 
-    try {
-      await api.createJob({ title, description, target_craft_id: craftId });
-      onCreated();
-    } catch (err: any) {
-      setError(err.message || 'Failed to create job');
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const closeForm = useCallback(() => {
+    setShowCreateForm(false);
+    if (searchParams.get('new')) router.replace('/jobs');
+  }, [router, searchParams]);
 
   return (
-    <div className="card" style={{ marginBottom: '24px' }}>
-      <h3 style={{ marginBottom: '16px' }}>Post a Job Requirement</h3>
-      {error && <div style={{ color: 'var(--error)', marginBottom: '12px' }}>{error}</div>}
-      <form onSubmit={handleSubmit}>
-        <div style={{ marginBottom: '12px' }}>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Job title (e.g., Looking for a DOP for short film)" required />
+    <div className="container page">
+      <header className="page-head">
+        <div>
+          <h1>Jobs</h1>
+          <p>Open requirements from producers and directors. Pitch in the comments.</p>
         </div>
-        <div style={{ marginBottom: '12px' }}>
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe the role, project details, timeline..." required rows={4} style={{ resize: 'vertical' }} />
+        {user && !showCreateForm && (
+          <button className="btn-primary" onClick={() => setShowCreateForm(true)}>
+            Post a job
+          </button>
+        )}
+      </header>
+
+      {showCreateForm && (
+        <CreateJobForm onCreated={() => { closeForm(); loadJobs(); }} onClose={closeForm} />
+      )}
+
+      {loading ? (
+        <SkeletonRows count={4} label="Loading jobs" />
+      ) : error ? (
+        <ErrorState message={error} onRetry={loadJobs} />
+      ) : jobs.length === 0 ? (
+        <EmptyState
+          title="No open jobs for this craft yet."
+          help="Jobs you post show up here, and crew can pitch right away."
+          action={user && !showCreateForm ? <button className="btn-primary" onClick={() => setShowCreateForm(true)}>Post a job</button> : undefined}
+        />
+      ) : (
+        <div className="row-list">
+          {jobs.map((job) => (
+            <Link key={job.id} href={`/jobs/${job.id}`} className="row">
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px', alignItems: 'baseline' }}>
+                <h3>{job.title}</h3>
+                <span className="tag">{job.target_craft || job.department}</span>
+              </div>
+              <p className="meta" style={{ marginTop: '2px' }}>
+                <span>{job.poster_name}</span>
+                <span className="rave-count">{job.poster_raves} Raves</span>
+                <span>{job.comment_count} pitches</span>
+                <span>{new Date(job.created_at).toLocaleDateString()}</span>
+              </p>
+              <p className="muted" style={{ marginTop: '8px', fontSize: '14px', maxWidth: '75ch' }}>
+                {job.description.length > 200 ? `${job.description.substring(0, 200)}…` : job.description}
+              </p>
+            </Link>
+          ))}
         </div>
-        <div style={{ marginBottom: '16px' }}>
-          <select value={craftId} onChange={(e) => setCraftId(Number(e.target.value))}>
-            {crafts.map((craft) => (
-              <option key={craft.id} value={craft.id}>
-                {craft.department} — {craft.craft_name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button type="submit" className="btn-primary" disabled={submitting}>
-          {submitting ? 'Posting...' : 'Post Job'}
-        </button>
-      </form>
+      )}
     </div>
   );
 }

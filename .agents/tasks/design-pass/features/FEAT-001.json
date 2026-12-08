@@ -1,0 +1,23 @@
+{
+  "type": "chore",
+  "acceptance_criteria": [
+    "npm run build in backend exits 0",
+    "No emoji or banned words in backend user-facing strings",
+    "Demo login and list endpoints return the same JSON shapes"
+  ],
+  "findings": "Done, uncommitted. Changed only string literals in 21 backend/src files (services, middleware auth/errorHandler/rateLimiter/upload/validate, routes chat/crafts/profile/team/upload, demo/data.ts, demo/routes.ts, database/seed.ts). Error codes, statuses, ids, emails, password and the 24 crafts are unchanged. 'FilmCraft Studios' is now 'Lantern Reel Films' everywhere (studio@demo.com kept). The team is now 'Sunrise Road: crew'. Web/mobile copy that echoes backend names should use these. Notification titles: 'New Rave', 'Crew call near you: {craft}', 'New application on your crew call', 'You're booked: {title}', 'Update on your application', 'You're on a new team'. Login error message is now 'That email and password don't match. Check both and try again.' Front-ends should show error.message verbatim. Demo list endpoints return {data:{data:[...]}}, so jobs and crew-calls are nested one level. Default backend port is 3000 (config/index.ts PORT). The smoke test used PORT=3101 with node dist/server.js and DEMO_MODE=true. Note: in PowerShell, a function named R collides with the built-in alias for Invoke-History.",
+  "steps": [
+    "Read plan.md item 1 and the voice rules at its top.",
+    "Rewrite message/title/body strings in backend/src/services/*.ts, middleware/errorHandler.ts, middleware/rateLimiter.ts and routes/{crafts,profile,team}.routes.ts; keep every error code and status.",
+    "Remove emoji from notification titles and bodies (crewcall.service.ts, team.service.ts) and from demo/routes.ts line ~403.",
+    "Rewrite users, bios, job postings, crew calls, teams and messages in backend/src/demo/data.ts and routes.ts with realistic crew data; keep emails, ids, password and the 24 crafts."
+  ],
+  "verification": [
+    "Run npm run build in c:\\GIT\\konnect\\backend; expect exit 0",
+    "Start backend with DEMO_MODE=true, POST /api/v1/auth/login with dop@demo.com/demo123456 and GET the jobs and crew call lists; confirm shapes unchanged and text realistic"
+  ],
+  "blocked_reason": null,
+  "status": "completed",
+  "id": "FEAT-001",
+  "description": "Backend copy pass and realistic demo data (plan.md item 1). Independent of web and mobile; do first."
+}

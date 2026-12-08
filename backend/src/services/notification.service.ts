@@ -115,7 +115,7 @@ export class NotificationService {
     return this.create({
       userId: receiverId,
       type: 'rave_received',
-      title: 'New Rave!',
+      title: 'New Rave',
       body: `${giverName} gave you a Rave.`,
       data: { fromUserId: giverId },
     });

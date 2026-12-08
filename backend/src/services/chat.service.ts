@@ -62,14 +62,14 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
         );
 
         if (room.rows.length === 0) {
-          socket.emit('error', { message: 'Not authorized to join this room' });
+          socket.emit('error', { message: 'You don\'t have access to this conversation.' });
           return;
         }
 
         socket.join(`room:${roomId}`);
         socket.emit('joined_room', { roomId });
       } catch (err) {
-        socket.emit('error', { message: 'Failed to join room' });
+        socket.emit('error', { message: 'Couldn\'t open this conversation. Try again.' });
       }
     });
 
@@ -84,7 +84,7 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
         const { roomId, message } = data;
 
         if (!message || message.trim().length === 0) {
-          socket.emit('error', { message: 'Message cannot be empty' });
+          socket.emit('error', { message: 'Write a message before sending.' });
           return;
         }
 
@@ -96,7 +96,7 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
         );
 
         if (room.rows.length === 0) {
-          socket.emit('error', { message: 'Not authorized for this room' });
+          socket.emit('error', { message: 'You don\'t have access to this conversation.' });
           return;
         }
 
@@ -127,7 +127,7 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
           senderId: user.userId,
         });
       } catch (err) {
-        socket.emit('error', { message: 'Failed to send message' });
+        socket.emit('error', { message: 'Couldn\'t send. Check your connection and try again.' });
       }
     });
 
@@ -157,7 +157,7 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
           });
         }
       } catch (err) {
-        socket.emit('error', { message: 'Failed to mark messages as read' });
+        socket.emit('error', { message: 'Couldn\'t mark messages as read. Try again.' });
       }
     });
 
@@ -179,13 +179,13 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
           [teamId, user.userId]
         );
         if (membership.rows.length === 0) {
-          socket.emit('error', { message: 'Not a member of this team' });
+          socket.emit('error', { message: 'You\'re not on this team.' });
           return;
         }
         socket.join(`team:${teamId}`);
         socket.emit('joined_team', { teamId });
       } catch {
-        socket.emit('error', { message: 'Failed to join team chat' });
+        socket.emit('error', { message: 'Couldn\'t open the team chat. Try again.' });
       }
     });
 
@@ -199,7 +199,7 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
       try {
         const { teamId, message } = data;
         if (!message || !message.trim()) {
-          socket.emit('error', { message: 'Message cannot be empty' });
+          socket.emit('error', { message: 'Write a message before sending.' });
           return;
         }
 
@@ -209,7 +209,7 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
           [teamId, user.userId]
         );
         if (membership.rows.length === 0) {
-          socket.emit('error', { message: 'Not a member of this team' });
+          socket.emit('error', { message: 'You\'re not on this team.' });
           return;
         }
 
@@ -217,7 +217,7 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
         const { teamService } = require('./team.service');
         await teamService.sendMessage(teamId, user.userId, message.trim());
       } catch {
-        socket.emit('error', { message: 'Failed to send team message' });
+        socket.emit('error', { message: 'Couldn\'t send. Check your connection and try again.' });
       }
     });
 

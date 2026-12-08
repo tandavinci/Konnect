@@ -44,7 +44,7 @@ function generateTokens(user: any) {
 router.post('/auth/register', (req: Request, res: Response) => {
   const { email, password, full_name } = req.body;
   const existing = demoUsers.find((u) => u.email === email);
-  if (existing) return res.status(409).json({ error: { code: 'EMAIL_EXISTS', message: 'Email already registered' } });
+  if (existing) return res.status(409).json({ error: { code: 'EMAIL_EXISTS', message: 'There\'s already an account with that email. Log in instead.' } });
 
   const newUser = {
     id: `demo-${Date.now()}`,
@@ -71,7 +71,7 @@ router.post('/auth/login', (req: Request, res: Response) => {
   const { email, password } = req.body;
   const user = demoUsers.find((u) => u.email === email);
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
-    return res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' } });
+    return res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'That email and password don\'t match. Check both and try again.' } });
   }
 
   const tokens = generateTokens(user);
@@ -83,7 +83,7 @@ router.post('/auth/refresh', (req: Request, res: Response) => {
   const { refresh_token } = req.body;
   const userId = refresh_token?.replace('demo-refresh-', '');
   const user = demoUsers.find((u) => u.id === userId);
-  if (!user) return res.status(401).json({ error: { code: 'INVALID_REFRESH_TOKEN', message: 'Invalid refresh token' } });
+  if (!user) return res.status(401).json({ error: { code: 'INVALID_REFRESH_TOKEN', message: 'Your session is no longer valid. Log in again.' } });
 
   const tokens = generateTokens(user);
   const { password_hash, ...safeUser } = user;
@@ -92,17 +92,17 @@ router.post('/auth/refresh', (req: Request, res: Response) => {
 
 router.get('/auth/me', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
-  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } });
+  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
   const { password_hash, ...safeUser } = user;
   res.json({ data: safeUser });
 });
 
 router.post('/auth/logout', (_req: Request, res: Response) => {
-  res.json({ data: { message: 'Logged out successfully' } });
+  res.json({ data: { message: 'Logged out' } });
 });
 
 router.post('/auth/change-password', (req: Request, res: Response) => {
-  res.json({ data: { message: 'Password changed successfully' } });
+  res.json({ data: { message: 'Password changed' } });
 });
 
 // ===== RAVES =====
@@ -136,7 +136,7 @@ router.get('/raves/leaderboard', (req: Request, res: Response) => {
 
 router.post('/raves/:receiverId', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
-  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } });
+  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
   res.status(201).json({ data: { id: `rave-${Date.now()}`, giver_id: user.id, receiver_id: req.params.receiverId, context: req.body.context || 'Portfolio Appreciation', created_at: new Date().toISOString() } });
 });
 
@@ -162,15 +162,15 @@ router.get('/jobs', (req: Request, res: Response) => {
 
 router.get('/jobs/:jobId', (req: Request, res: Response) => {
   const job = demoJobs.find((j) => j.id === req.params.jobId);
-  if (!job) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Job not found' } });
+  if (!job) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'This job was closed or removed.' } });
   res.json({ data: job });
 });
 
 router.post('/jobs', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
-  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } });
+  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
   if (user.account_tier === 0 && user.total_raves < 5) {
-    return res.status(403).json({ error: { code: 'INSUFFICIENT_RAVES', message: 'You need at least 5 Raves to post a job.' } });
+    return res.status(403).json({ error: { code: 'INSUFFICIENT_RAVES', message: 'You need 5 Raves to post a job. Collect Raves on your work, or upgrade to Pro.' } });
   }
 
   const newJob = { id: `job-${Date.now()}`, poster_id: user.id, poster_name: user.full_name, poster_raves: user.total_raves, ...req.body, status: 'OPEN', comment_count: 0, created_at: new Date().toISOString() };
@@ -180,7 +180,7 @@ router.post('/jobs', (req: Request, res: Response) => {
 
 router.patch('/jobs/:jobId', (req: Request, res: Response) => {
   const job = demoJobs.find((j) => j.id === req.params.jobId);
-  if (!job) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Job not found' } });
+  if (!job) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'This job was closed or removed.' } });
   Object.assign(job, req.body);
   res.json({ data: job });
 });
@@ -192,7 +192,7 @@ router.get('/jobs/:jobId/comments', (req: Request, res: Response) => {
 
 router.post('/jobs/:jobId/comments', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
-  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } });
+  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
   const comment = { id: `comment-${Date.now()}`, job_id: req.params.jobId, commenter_id: user.id, commenter_name: user.full_name, commenter_raves: user.total_raves, commenter_craft: user.primary_craft, commenter_city: user.home_city, comment_text: req.body.comment_text, created_at: new Date().toISOString() };
   demoComments.push(comment as any);
   res.status(201).json({ data: comment });
@@ -209,7 +209,7 @@ router.put('/location/live', (req: Request, res: Response) => {
 
 router.get('/location/me', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
-  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } });
+  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
   res.json({ data: { home_city: user.home_city, home_state: user.home_state, home_country: 'India', latitude: 19.076, longitude: 72.877 } });
 });
 
@@ -234,13 +234,13 @@ router.get('/location/hubs', (_req: Request, res: Response) => {
 // ===== PROFILES & CRAFTS =====
 router.get('/profiles/:userId', (req: Request, res: Response) => {
   const user = demoUsers.find((u) => u.id === req.params.userId);
-  if (!user) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'User not found' } });
+  if (!user) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'We couldn\'t find that profile.' } });
   const { password_hash, ...safeUser } = user;
   res.json({ data: { ...safeUser, portfolio_urls: [], secondary_craft: null } });
 });
 
 router.put('/profiles', (req: Request, res: Response) => {
-  res.json({ data: { message: 'Profile updated' } });
+  res.json({ data: { message: 'Profile saved' } });
 });
 
 router.get('/crafts', (_req: Request, res: Response) => {
@@ -254,7 +254,7 @@ router.get('/crafts', (_req: Request, res: Response) => {
 
 router.get('/crafts/:id', (req: Request, res: Response) => {
   const craft = demoCrafts.find((c) => c.id === parseInt(req.params.id));
-  if (!craft) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Craft not found' } });
+  if (!craft) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'We couldn\'t find that craft.' } });
   res.json({ data: craft });
 });
 
@@ -308,15 +308,15 @@ const demoCrewCalls = [
   {
     id: 'cc-1111',
     poster_id: demoUsers[2].id,
-    poster_name: 'FilmCraft Studios',
+    poster_name: 'Lantern Reel Films',
     poster_raves: 25,
-    title: 'Urgent: Need Gaffer with Arri Skypanels for tomorrow',
-    description: 'We have a commercial shoot tomorrow at a studio in Andheri. Need a gaffer with their own Arri Skypanel S60 kit. 12-hour day.',
+    title: 'Gaffer with ARRI SkyPanel S60 kit, tomorrow in Andheri',
+    description: 'Ad film shoot tomorrow at a studio in Andheri East. We need a gaffer who owns an ARRI SkyPanel S60 kit and can run DMX. 12-hour day, call time 7am.',
     target_craft_id: 5,
     target_craft: 'Gaffer',
     department: 'Camera',
     required_skills: ['Lighting Design', 'DMX Programming', 'Studio Lighting'],
-    required_equipment: ['Arri Skypanel S60', 'DMX Controller'],
+    required_equipment: ['ARRI SkyPanel S60', 'DMX Controller'],
     start_date: '2026-08-07',
     end_date: '2026-08-07',
     location_city: 'Mumbai',
@@ -333,8 +333,8 @@ const demoCrewCalls = [
     poster_id: demoUsers[0].id,
     poster_name: 'Arun Sharma',
     poster_raves: 8,
-    title: 'Drone Operator for outdoor shoot (3-day schedule)',
-    description: 'Shooting a music video in the Western Ghats. Need a licensed drone operator with DJI Mavic 3 or Inspire. Must be comfortable with mountain terrain.',
+    title: 'Licensed drone operator, 3-day music video near Lonavala',
+    description: 'Music video in the Western Ghats, three days. We need a licensed drone pilot with a DJI Mavic 3 or Inspire 2, comfortable on hill terrain. Bring spare batteries and ND filters.',
     target_craft_id: 4,
     target_craft: 'Camera Operator',
     department: 'Camera',
@@ -354,15 +354,15 @@ const demoCrewCalls = [
   {
     id: 'cc-3333',
     poster_id: demoUsers[2].id,
-    poster_name: 'FilmCraft Studios',
+    poster_name: 'Lantern Reel Films',
     poster_raves: 25,
-    title: 'Sound Mixer for feature film (4-week shoot)',
-    description: 'Feature film production starting mid-September. Need an experienced sound mixer with their own Zoom F8n or Sound Devices kit. Sync sound for dialogue-heavy drama.',
+    title: 'Sound mixer for a 4-week feature shoot from 15 September',
+    description: 'Dialogue-heavy drama shooting in Mumbai. We need a sync sound mixer with their own Sound Devices 833 or Zoom F8n kit, and a boom op if you work with one.',
     target_craft_id: 9,
     target_craft: 'Sound Mixer',
     department: 'Sound',
     required_skills: ['Location Sound', 'Dialogue Recording', 'Boom Operation'],
-    required_equipment: ['Zoom F8n', 'Sennheiser MKH-416', 'Wireless Lavs'],
+    required_equipment: ['Sound Devices 833', 'Sennheiser MKH 416', 'Wireless Lavs'],
     start_date: '2026-09-15',
     end_date: '2026-10-12',
     location_city: 'Mumbai',
@@ -379,11 +379,11 @@ const demoCrewCalls = [
 const demoTeams = [
   {
     id: 'team-1111',
-    name: 'Sunrise Feature Film - Crew',
-    description: 'Core crew for the upcoming Sunrise feature film project.',
+    name: 'Sunrise Road: crew',
+    description: 'Core crew for Sunrise Road, a Mumbai feature shooting 1 September to 15 October.',
     my_role: 'Cinematographer',
     member_count: 4,
-    last_message: 'See you all at the recce tomorrow at 7am!',
+    last_message: 'Recce tomorrow, 7am at the Film City gate.',
     last_message_at: new Date('2026-08-05T18:00:00').toISOString(),
     project_start: '2026-09-01',
     project_end: '2026-10-15',
@@ -393,18 +393,18 @@ const demoTeams = [
 ];
 
 const demoTeamMembers = [
-  { user_id: demoUsers[2].id, full_name: 'FilmCraft Studios', role: 'Producer / Owner', craft_name: 'Producer', total_raves: 25 },
+  { user_id: demoUsers[2].id, full_name: 'Lantern Reel Films', role: 'Producer / Owner', craft_name: 'Producer', total_raves: 25 },
   { user_id: demoUsers[1].id, full_name: 'Priya Nair', role: 'Cinematographer', craft_name: 'Cinematographer', total_raves: 15 },
   { user_id: demoUsers[0].id, full_name: 'Arun Sharma', role: 'Director', craft_name: 'Director', total_raves: 8 },
   { user_id: demoUsers[3].id, full_name: 'Rahul Verma', role: 'Editor', craft_name: 'Editor', total_raves: 3 },
 ];
 
 const demoTeamMessages = [
-  { id: 'tm-1', team_id: 'team-1111', sender_id: demoUsers[2].id, sender_name: 'FilmCraft Studios', message_text: 'FilmCraft Studios created the team. Welcome everyone! 🎬', message_type: 'system', created_at: new Date('2026-08-01T10:00:00').toISOString() },
-  { id: 'tm-2', team_id: 'team-1111', sender_id: demoUsers[2].id, sender_name: 'FilmCraft Studios', message_text: 'Hey team! Excited to have everyone on board. Let me share the schedule this week.', message_type: 'text', created_at: new Date('2026-08-01T10:05:00').toISOString() },
-  { id: 'tm-3', team_id: 'team-1111', sender_id: demoUsers[1].id, sender_name: 'Priya Nair', message_text: 'Thanks for having me! Looking forward to this project. Any location recce planned?', message_type: 'text', created_at: new Date('2026-08-01T11:30:00').toISOString() },
-  { id: 'tm-4', team_id: 'team-1111', sender_id: demoUsers[0].id, sender_name: 'Arun Sharma', message_text: 'Yes! I was thinking we do a recce this weekend. I will share the location pins.', message_type: 'text', created_at: new Date('2026-08-02T09:00:00').toISOString() },
-  { id: 'tm-5', team_id: 'team-1111', sender_id: demoUsers[2].id, sender_name: 'FilmCraft Studios', message_text: 'See you all at the recce tomorrow at 7am!', message_type: 'text', created_at: new Date('2026-08-05T18:00:00').toISOString() },
+  { id: 'tm-1', team_id: 'team-1111', sender_id: demoUsers[2].id, sender_name: 'Lantern Reel Films', message_text: 'Lantern Reel Films started the team.', message_type: 'system', created_at: new Date('2026-08-01T10:00:00').toISOString() },
+  { id: 'tm-2', team_id: 'team-1111', sender_id: demoUsers[2].id, sender_name: 'Lantern Reel Films', message_text: 'Call sheet for the first week goes out Friday. Please confirm your dates by Thursday.', message_type: 'text', created_at: new Date('2026-08-01T10:05:00').toISOString() },
+  { id: 'tm-3', team_id: 'team-1111', sender_id: demoUsers[1].id, sender_name: 'Priya Nair', message_text: 'Thanks. Is there a location recce before the shoot starts?', message_type: 'text', created_at: new Date('2026-08-01T11:30:00').toISOString() },
+  { id: 'tm-4', team_id: 'team-1111', sender_id: demoUsers[0].id, sender_name: 'Arun Sharma', message_text: 'Yes, this Saturday. I\'ll drop the location pins here tonight.', message_type: 'text', created_at: new Date('2026-08-02T09:00:00').toISOString() },
+  { id: 'tm-5', team_id: 'team-1111', sender_id: demoUsers[2].id, sender_name: 'Lantern Reel Films', message_text: 'Recce tomorrow, 7am at the Film City gate.', message_type: 'text', created_at: new Date('2026-08-05T18:00:00').toISOString() },
 ];
 
 router.get('/crew-calls', (req: Request, res: Response) => {
@@ -461,13 +461,13 @@ router.delete('/crew-calls/profile/equipment/:id', (_req: Request, res: Response
 
 router.get('/crew-calls/:id', (req: Request, res: Response) => {
   const call = demoCrewCalls.find((c) => c.id === req.params.id);
-  if (!call) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Crew Call not found' } });
+  if (!call) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'We couldn\'t find that crew call.' } });
   res.json({ data: { ...call, poster_headshot: null } });
 });
 
 router.post('/crew-calls/:id/apply', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
-  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } });
+  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
   res.status(201).json({ data: { id: `app-${Date.now()}`, crew_call_id: req.params.id, applicant_id: user.id, day_rate: req.body.day_rate, note: req.body.note, status: 'pending', applied_at: new Date().toISOString() } });
 });
 
@@ -483,14 +483,14 @@ router.patch('/crew-calls/applications/:appId', (req: Request, res: Response) =>
 
 router.post('/crew-calls', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
-  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } });
+  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
   res.status(201).json({ data: { id: `cc-${Date.now()}`, poster_id: user.id, ...req.body, status: 'OPEN', application_count: 0, created_at: new Date().toISOString() } });
 });
 
 // ===== TEAMS =====
 router.get('/teams', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
-  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } });
+  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
   res.json({ data: demoTeams });
 });
 
@@ -505,7 +505,7 @@ router.get('/teams/:teamId/messages', (req: Request, res: Response) => {
 
 router.post('/teams/:teamId/messages', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
-  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } });
+  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
   const msg = { id: `tm-${Date.now()}`, team_id: req.params.teamId, sender_id: user.id, sender_name: user.full_name, message_text: req.body.message_text, message_type: 'text', created_at: new Date().toISOString() };
   demoTeamMessages.push(msg);
   res.status(201).json({ data: msg });
@@ -513,13 +513,13 @@ router.post('/teams/:teamId/messages', (req: Request, res: Response) => {
 
 router.post('/teams', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
-  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } });
+  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
   res.status(201).json({ data: { id: `team-${Date.now()}`, owner_id: user.id, ...req.body, status: 'active', created_at: new Date().toISOString() } });
 });
 
 router.post('/teams/from-crew-call', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
-  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } });
+  if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
   res.status(201).json({ data: { id: `team-${Date.now()}`, owner_id: user.id, name: req.body.team_name, crew_call_id: req.body.crew_call_id, status: 'active', created_at: new Date().toISOString() } });
 });
 

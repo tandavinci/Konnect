@@ -9,7 +9,7 @@ export const globalRateLimiter = rateLimit({
   message: {
     error: {
       code: 'RATE_LIMIT_EXCEEDED',
-      message: 'Too many requests, please try again later.',
+      message: 'Slow down a little. Try again in a minute.',
     },
   },
 });
@@ -23,7 +23,7 @@ export const authRateLimiter = rateLimit({
   message: {
     error: {
       code: 'RATE_LIMIT_EXCEEDED',
-      message: 'Too many authentication attempts, please try again later.',
+      message: 'Too many sign-in attempts. Wait a few minutes and try again.',
     },
   },
 });

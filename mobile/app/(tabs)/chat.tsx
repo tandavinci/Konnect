@@ -1,17 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  RefreshControl,
-} from 'react-native';
+import { View, Text, FlatList, StyleSheet, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { getSocket } from '../../src/lib/socket';
-import { Colors, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { SkeletonRows } from '../../src/components/Skeleton';
+import { EmptyState } from '../../src/components/EmptyState';
+import { ErrorState, errorText } from '../../src/components/ErrorState';
+import { ListRow } from '../../src/components/ListRow';
 
 interface ChatRoom {
   room_id: string;
@@ -29,10 +25,10 @@ export default function ChatScreen() {
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     loadRooms();
-
     const socket = getSocket();
     if (socket) {
       socket.on('message_notification', () => {
@@ -46,8 +42,9 @@ export default function ChatScreen() {
     try {
       const data = await api.getChatRooms();
       setRooms(data || []);
+      setError(null);
     } catch (err) {
-      console.error('Chat rooms load error:', err);
+      setError(errorText(err));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -58,6 +55,11 @@ export default function ChatScreen() {
     setRefreshing(true);
     loadRooms();
   }, []);
+
+  const retry = () => {
+    setLoading(true);
+    loadRooms();
+  };
 
   const formatTime = (dateStr: string | null) => {
     if (!dateStr) return '';
@@ -71,41 +73,25 @@ export default function ChatScreen() {
   };
 
   const renderItem = ({ item }: { item: ChatRoom }) => (
-    <TouchableOpacity
-      style={styles.roomCard}
-      onPress={() => router.push(`/chatroom/${item.room_id}`)}
-      activeOpacity={0.7}
-    >
-      <View style={styles.avatar} />
-      <View style={styles.roomContent}>
-        <View style={styles.roomHeader}>
-          <Text style={styles.roomName} numberOfLines={1}>{item.other_user_name}</Text>
-          {item.last_message_at && (
-            <Text style={styles.time}>{formatTime(item.last_message_at)}</Text>
-          )}
+    <ListRow style={styles.row} onPress={() => router.push(`/chatroom/${item.room_id}`)}>
+      <View style={styles.content}>
+        <View style={styles.header}>
+          <Text style={styles.name} numberOfLines={1}>{item.other_user_name}</Text>
+          {item.last_message_at && <Text style={styles.time}>{formatTime(item.last_message_at)}</Text>}
         </View>
-        {item.job_title && (
-          <Text style={styles.jobRef} numberOfLines={1}>Re: {item.job_title}</Text>
-        )}
-        {item.last_message && (
-          <Text style={styles.lastMessage} numberOfLines={1}>{item.last_message}</Text>
-        )}
+        {item.job_title && <Text style={styles.jobRef} numberOfLines={1}>Re: {item.job_title}</Text>}
+        {item.last_message && <Text style={styles.lastMessage} numberOfLines={1}>{item.last_message}</Text>}
       </View>
       {item.unread_count > 0 && (
         <View style={styles.unreadBadge}>
           <Text style={styles.unreadText}>{item.unread_count > 9 ? '9+' : item.unread_count}</Text>
         </View>
       )}
-    </TouchableOpacity>
+    </ListRow>
   );
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
-    );
-  }
+  if (loading) return <SkeletonRows />;
+  if (error && rooms.length === 0) return <View style={styles.container}><ErrorState message={error} onRetry={retry} /></View>;
 
   return (
     <View style={styles.container}>
@@ -113,14 +99,8 @@ export default function ChatScreen() {
         data={rooms}
         keyExtractor={(item) => item.room_id}
         renderItem={renderItem}
-        contentContainerStyle={styles.list}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
-        ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyTitle}>No conversations yet</Text>
-            <Text style={styles.emptySubtitle}>Start one by messaging on a job posting</Text>
-          </View>
-        }
+        ListEmptyComponent={<EmptyState title="No conversations yet" help="Messages start from a job pitch or a team." />}
       />
     </View>
   );
@@ -128,37 +108,13 @@ export default function ChatScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.background },
-  list: { padding: Spacing.lg },
-  roomCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    marginBottom: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: Colors.surfaceLight, marginRight: Spacing.md },
-  roomContent: { flex: 1 },
-  roomHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  roomName: { fontSize: FontSize.md, fontWeight: '600', color: Colors.textPrimary, flex: 1, marginRight: Spacing.sm },
-  time: { fontSize: FontSize.xs, color: Colors.textSecondary },
-  jobRef: { fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: 2 },
-  lastMessage: { fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: Spacing.xs },
-  unreadBadge: {
-    backgroundColor: Colors.primary,
-    borderRadius: 12,
-    minWidth: 24,
-    height: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 6,
-    marginLeft: Spacing.sm,
-  },
-  unreadText: { color: '#FFF', fontSize: 11, fontWeight: '700' },
-  emptyContainer: { alignItems: 'center', marginTop: 60 },
-  emptyTitle: { fontSize: FontSize.lg, fontWeight: '600', color: Colors.textPrimary },
-  emptySubtitle: { fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: Spacing.xs },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  content: { flex: 1 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: Colors.textPrimary, flex: 1, marginRight: Spacing.sm },
+  time: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary },
+  jobRef: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: 2 },
+  lastMessage: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: Spacing.xs },
+  unreadBadge: { backgroundColor: Colors.primary, borderRadius: 10, minWidth: 20, height: 20, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 5, marginLeft: Spacing.sm },
+  unreadText: { color: Colors.onPrimary, fontSize: 11, fontFamily: Fonts.uiBold },
 });

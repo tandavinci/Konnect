@@ -1,16 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  RefreshControl,
-} from 'react-native';
+import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
-import { Colors, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { SkeletonRows } from '../../src/components/Skeleton';
+import { EmptyState } from '../../src/components/EmptyState';
+import { ErrorState, errorText } from '../../src/components/ErrorState';
+import { ListRow } from '../../src/components/ListRow';
 
 interface FeedItem {
   id: string;
@@ -28,6 +24,7 @@ export default function FeedScreen() {
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
 
@@ -42,8 +39,9 @@ export default function FeedScreen() {
       setFeed(reset ? items : [...feed, ...items]);
       setHasMore(items.length >= 20);
       setPage(p);
+      setError(null);
     } catch (err) {
-      console.error('Feed load error:', err);
+      setError(errorText(err));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -55,6 +53,11 @@ export default function FeedScreen() {
     loadFeed(1, true);
   }, []);
 
+  const retry = () => {
+    setLoading(true);
+    loadFeed(1, true);
+  };
+
   const onEndReached = () => {
     if (hasMore && !loading) {
       loadFeed(page + 1);
@@ -62,33 +65,20 @@ export default function FeedScreen() {
   };
 
   const renderItem = ({ item }: { item: FeedItem }) => (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={() => router.push(`/user/${item.id}`)}
-      activeOpacity={0.7}
-    >
-      <View style={styles.avatar} />
-      <View style={styles.cardContent}>
+    <ListRow onPress={() => router.push(`/user/${item.id}`)}>
+      <View style={styles.topLine}>
         <Text style={styles.name}>{item.full_name}</Text>
-        <View style={styles.badges}>
-          {item.craft_name && <Text style={styles.badge}>{item.craft_name}</Text>}
-          <Text style={[styles.badge, styles.raveBadge]}>{item.total_raves} Raves</Text>
-          {item.home_city && <Text style={styles.badge}>{item.home_city}</Text>}
-        </View>
-        {item.bio && (
-          <Text style={styles.bio} numberOfLines={2}>{item.bio}</Text>
-        )}
+        <Text style={styles.raves}>{item.total_raves} Raves</Text>
       </View>
-    </TouchableOpacity>
+      <Text style={styles.meta}>
+        {[item.craft_name, item.home_city].filter(Boolean).join(' · ')}
+      </Text>
+      {item.bio && <Text style={styles.bio} numberOfLines={2}>{item.bio}</Text>}
+    </ListRow>
   );
 
-  if (loading && feed.length === 0) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
-    );
-  }
+  if (loading && feed.length === 0) return <SkeletonRows />;
+  if (error && feed.length === 0) return <View style={styles.container}><ErrorState message={error} onRetry={retry} /></View>;
 
   return (
     <View style={styles.container}>
@@ -96,22 +86,11 @@ export default function FeedScreen() {
         data={feed}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        contentContainerStyle={styles.list}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
         onEndReached={onEndReached}
         onEndReachedThreshold={0.5}
-        ListEmptyComponent={
-          <View style={styles.center}>
-            <Text style={styles.emptyText}>No filmmakers in the feed yet.</Text>
-          </View>
-        }
-        ListFooterComponent={
-          hasMore && feed.length > 0 ? (
-            <ActivityIndicator style={{ padding: 16 }} color={Colors.primary} />
-          ) : null
-        }
+        ListEmptyComponent={<EmptyState title="No raves yet" help="Be the first to rave someone's work." />}
+        ListFooterComponent={hasMore && feed.length > 0 ? <ActivityIndicator style={{ padding: 16 }} color={Colors.primary} /> : null}
       />
     </View>
   );
@@ -119,40 +98,9 @@ export default function FeedScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.background },
-  list: { padding: Spacing.lg },
-  card: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    marginBottom: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  avatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: Colors.surfaceLight,
-    marginRight: Spacing.md,
-  },
-  cardContent: { flex: 1 },
-  name: { fontSize: FontSize.lg, fontWeight: '600', color: Colors.textPrimary },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs, marginTop: Spacing.xs },
-  badge: {
-    fontSize: FontSize.xs,
-    color: Colors.textSecondary,
-    backgroundColor: Colors.surfaceLight,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.full,
-    overflow: 'hidden',
-  },
-  raveBadge: {
-    backgroundColor: 'rgba(108, 99, 255, 0.15)',
-    color: Colors.primary,
-  },
-  bio: { fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: Spacing.sm },
-  emptyText: { color: Colors.textSecondary, fontSize: FontSize.md },
+  topLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.xl, color: Colors.textPrimary, flex: 1 },
+  raves: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: Colors.brass, marginLeft: Spacing.sm },
+  meta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
+  bio: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textPrimary, marginTop: Spacing.sm, lineHeight: 20 },
 });

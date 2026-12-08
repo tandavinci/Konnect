@@ -30,7 +30,7 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
   return res.status(500).json({
     error: {
       code: 'INTERNAL_ERROR',
-      message: 'An unexpected error occurred',
+      message: 'Something went wrong on our end. Try again in a minute.',
     },
   });
 }

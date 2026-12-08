@@ -186,7 +186,7 @@ export class LocationService {
     );
 
     if (result.rows.length === 0) {
-      throw new AppError(404, 'Location not set', 'LOCATION_NOT_FOUND');
+      throw new AppError(404, 'No location set yet. Pick your city to continue.', 'LOCATION_NOT_FOUND');
     }
 
     return result.rows[0];

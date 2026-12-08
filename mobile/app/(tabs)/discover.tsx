@@ -1,28 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  TextInput,
-  Alert,
-} from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, TextInput } from 'react-native';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
-import { Colors, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
-
-interface NearbyUser {
-  id: string;
-  full_name: string;
-  total_raves: number;
-  craft_name: string;
-  home_city: string;
-  home_state: string;
-  distance_km?: number;
-}
+import { Colors, Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { SkeletonRows } from '../../src/components/Skeleton';
+import { EmptyState } from '../../src/components/EmptyState';
+import { ErrorState, errorText } from '../../src/components/ErrorState';
+import { NearbyUserRow, NearbyUser } from '../../src/components/NearbyUserRow';
 
 interface Hub {
   home_city: string;
@@ -32,13 +17,14 @@ interface Hub {
 
 export default function DiscoverScreen() {
   const router = useRouter();
-  const [mode, setMode] = useState<'nearby' | 'city'>('nearby');
+  const [mode, setMode] = useState<'nearby' | 'city'>('city');
   const [results, setResults] = useState<NearbyUser[]>([]);
   const [hubs, setHubs] = useState<Hub[]>([]);
   const [loading, setLoading] = useState(false);
   const [city, setCity] = useState('');
   const [state, setState] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     loadHubs();
@@ -54,28 +40,21 @@ export default function DiscoverScreen() {
   async function searchNearby() {
     setLoading(true);
     setHasSearched(true);
+    setError(null);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Location access is needed to find nearby filmmakers. Please enable it in Settings.');
-        setLoading(false);
+        setError('Location is off. Pick a city instead, or turn it on in your device settings.');
+        setResults([]);
         return;
       }
-
-      const location = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-
+      const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const { latitude, longitude } = location.coords;
-
-      // Update live location on backend
       await api.updateLiveLocation(latitude, longitude);
-
-      // Search nearby
       const result = await api.findNearby(latitude, longitude, 25);
       setResults(result.data || []);
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to get location');
+      setError(errorText(err));
     } finally {
       setLoading(false);
     }
@@ -83,16 +62,17 @@ export default function DiscoverScreen() {
 
   async function searchByCity() {
     if (!city.trim() && !state.trim()) {
-      Alert.alert('Error', 'Enter a city or state to search');
+      setError('Enter a city or state to search.');
       return;
     }
     setLoading(true);
     setHasSearched(true);
+    setError(null);
     try {
       const result = await api.searchByCity(city.trim() || undefined, state.trim() || undefined);
       setResults(result.data || []);
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Search failed');
+      setError(errorText(err));
     } finally {
       setLoading(false);
     }
@@ -104,106 +84,56 @@ export default function DiscoverScreen() {
     setMode('city');
   }
 
-  const renderItem = ({ item }: { item: NearbyUser }) => (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={() => router.push(`/user/${item.id}`)}
-      activeOpacity={0.7}
-    >
-      <View style={styles.avatar} />
-      <View style={styles.cardContent}>
-        <Text style={styles.name}>{item.full_name}</Text>
-        <View style={styles.badges}>
-          {item.craft_name && <Text style={styles.badge}>{item.craft_name}</Text>}
-          <Text style={[styles.badge, styles.raveBadge]}>{item.total_raves} Raves</Text>
-          {item.distance_km != null && (
-            <Text style={styles.badge}>{item.distance_km.toFixed(1)} km</Text>
-          )}
-          {!item.distance_km && item.home_city && (
-            <Text style={styles.badge}>{item.home_city}</Text>
-          )}
-        </View>
-      </View>
-    </TouchableOpacity>
-  );
-
   return (
     <View style={styles.container}>
-      {/* Mode Toggle */}
-      <View style={styles.modeToggle}>
-        <TouchableOpacity
-          style={[styles.modeBtn, mode === 'nearby' && styles.modeBtnActive]}
-          onPress={() => setMode('nearby')}
-        >
-          <Text style={[styles.modeBtnText, mode === 'nearby' && styles.modeBtnTextActive]}>Nearby (GPS)</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.modeBtn, mode === 'city' && styles.modeBtnActive]}
-          onPress={() => setMode('city')}
-        >
-          <Text style={[styles.modeBtnText, mode === 'city' && styles.modeBtnTextActive]}>Search City</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Search Controls */}
-      {mode === 'nearby' ? (
-        <TouchableOpacity style={styles.searchBtn} onPress={searchNearby} disabled={loading}>
-          <Text style={styles.searchBtnText}>{loading ? 'Locating...' : 'Find Nearby Filmmakers'}</Text>
-        </TouchableOpacity>
-      ) : (
-        <View style={styles.citySearch}>
-          <TextInput
-            style={styles.input}
-            placeholder="City"
-            placeholderTextColor={Colors.textSecondary}
-            value={city}
-            onChangeText={setCity}
-          />
-          <TextInput
-            style={styles.input}
-            placeholder="State"
-            placeholderTextColor={Colors.textSecondary}
-            value={state}
-            onChangeText={setState}
-          />
-          <TouchableOpacity style={styles.searchBtn} onPress={searchByCity} disabled={loading}>
-            <Text style={styles.searchBtnText}>{loading ? 'Searching...' : 'Search'}</Text>
+      <View style={styles.controls}>
+        <View style={styles.modeToggle}>
+          <TouchableOpacity style={[styles.modeBtn, mode === 'city' && styles.modeBtnActive]} onPress={() => setMode('city')}>
+            <Text style={[styles.modeBtnText, mode === 'city' && styles.modeBtnTextActive]}>City</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.modeBtn, mode === 'nearby' && styles.modeBtnActive]} onPress={() => setMode('nearby')}>
+            <Text style={[styles.modeBtnText, mode === 'nearby' && styles.modeBtnTextActive]}>Near me (GPS)</Text>
           </TouchableOpacity>
         </View>
-      )}
 
-      {/* Film Hubs (shown before searching) */}
-      {!hasSearched && hubs.length > 0 && (
-        <View style={styles.hubsSection}>
-          <Text style={styles.hubsTitle}>Popular Film Hubs</Text>
-          <View style={styles.hubsList}>
-            {hubs.slice(0, 8).map((hub) => (
-              <TouchableOpacity
-                key={`${hub.home_city}-${hub.home_state}`}
-                style={styles.hubChip}
-                onPress={() => selectHub(hub)}
-              >
-                <Text style={styles.hubChipText}>{hub.home_city} ({hub.filmmaker_count})</Text>
-              </TouchableOpacity>
-            ))}
+        {mode === 'nearby' ? (
+          <TouchableOpacity style={styles.searchBtn} onPress={searchNearby} disabled={loading}>
+            <Text style={styles.searchBtnText}>{loading ? 'Locating...' : 'Find crew within 25 km'}</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.citySearch}>
+            <TextInput style={styles.input} placeholder="City, e.g. Mumbai" placeholderTextColor={Colors.textSecondary} value={city} onChangeText={setCity} returnKeyType="next" />
+            <TextInput style={styles.input} placeholder="State, e.g. Maharashtra" placeholderTextColor={Colors.textSecondary} value={state} onChangeText={setState} returnKeyType="search" onSubmitEditing={searchByCity} />
+            <TouchableOpacity style={styles.searchBtn} onPress={searchByCity} disabled={loading}>
+              <Text style={styles.searchBtnText}>{loading ? 'Searching...' : 'Search'}</Text>
+            </TouchableOpacity>
           </View>
-        </View>
-      )}
+        )}
 
-      {/* Results */}
+        {!hasSearched && hubs.length > 0 && (
+          <View style={styles.hubsSection}>
+            <Text style={styles.hubsTitle}>FILM HUBS</Text>
+            <View style={styles.hubsList}>
+              {hubs.slice(0, 8).map((hub) => (
+                <TouchableOpacity key={`${hub.home_city}-${hub.home_state}`} style={styles.hubChip} onPress={() => selectHub(hub)}>
+                  <Text style={styles.hubChipText}>{hub.home_city} ({hub.filmmaker_count})</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        )}
+      </View>
+
       {loading ? (
-        <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: 40 }} />
+        <SkeletonRows count={4} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={mode === 'nearby' ? searchNearby : searchByCity} />
       ) : (
         <FlatList
           data={results}
           keyExtractor={(item) => item.id}
-          renderItem={renderItem}
-          contentContainerStyle={styles.list}
-          ListEmptyComponent={
-            hasSearched ? (
-              <Text style={styles.emptyText}>No filmmakers found. Try a different location.</Text>
-            ) : null
-          }
+          renderItem={({ item }) => <NearbyUserRow user={item} onPress={() => router.push(`/user/${item.id}`)} />}
+          ListEmptyComponent={hasSearched ? <EmptyState title="Nobody found here yet" help="Try a nearby city or a wider search." /> : null}
         />
       )}
     </View>
@@ -211,72 +141,20 @@ export default function DiscoverScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background, padding: Spacing.lg },
+  container: { flex: 1, backgroundColor: Colors.background },
+  controls: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
   modeToggle: { flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.lg },
-  modeBtn: {
-    flex: 1,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.md,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
+  modeBtn: { flex: 1, paddingVertical: Spacing.md, borderRadius: BorderRadius.md, alignItems: 'center', borderWidth: 1, borderColor: Colors.border },
   modeBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  modeBtnText: { color: Colors.textSecondary, fontWeight: '500', fontSize: FontSize.md },
-  modeBtnTextActive: { color: '#FFF' },
-  searchBtn: {
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    alignItems: 'center',
-    marginBottom: Spacing.lg,
-  },
-  searchBtnText: { color: '#FFF', fontWeight: '600', fontSize: FontSize.md },
-  citySearch: { gap: Spacing.md, marginBottom: Spacing.sm },
-  input: {
-    backgroundColor: Colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    color: Colors.textPrimary,
-    fontSize: FontSize.md,
-  },
-  hubsSection: { marginBottom: Spacing.lg },
-  hubsTitle: { fontSize: FontSize.md, fontWeight: '600', color: Colors.textSecondary, marginBottom: Spacing.sm },
+  modeBtnText: { fontFamily: Fonts.uiMedium, color: Colors.textSecondary, fontSize: FontSize.md },
+  modeBtnTextActive: { color: Colors.onPrimary },
+  searchBtn: { backgroundColor: Colors.primary, borderRadius: BorderRadius.md, padding: Spacing.md, alignItems: 'center' },
+  searchBtnText: { fontFamily: Fonts.uiBold, color: Colors.onPrimary, fontSize: FontSize.md },
+  citySearch: { gap: Spacing.md },
+  input: { fontFamily: Fonts.ui, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.md, padding: Spacing.md, color: Colors.textPrimary, fontSize: FontSize.md },
+  hubsSection: { marginTop: Spacing.lg },
+  hubsTitle: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.textSecondary, marginBottom: Spacing.sm },
   hubsList: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-  hubChip: {
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: BorderRadius.full,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  hubChipText: { color: Colors.textSecondary, fontSize: FontSize.sm },
-  list: { paddingBottom: 20 },
-  card: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    marginBottom: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: Colors.surfaceLight, marginRight: Spacing.md },
-  cardContent: { flex: 1 },
-  name: { fontSize: FontSize.md, fontWeight: '600', color: Colors.textPrimary },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs, marginTop: Spacing.xs },
-  badge: {
-    fontSize: FontSize.xs,
-    color: Colors.textSecondary,
-    backgroundColor: Colors.surfaceLight,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.full,
-    overflow: 'hidden',
-  },
-  raveBadge: { backgroundColor: 'rgba(108,99,255,0.15)', color: Colors.primary },
-  emptyText: { color: Colors.textSecondary, textAlign: 'center', marginTop: Spacing.xxl },
+  hubChip: { borderRadius: BorderRadius.md, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs, borderWidth: 1, borderColor: Colors.border },
+  hubChipText: { fontFamily: Fonts.ui, color: Colors.textPrimary, fontSize: FontSize.sm },
 });
