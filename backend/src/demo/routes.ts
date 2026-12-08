@@ -1210,6 +1210,7 @@ mountSocialRoutes(router, {
   calls: () => demoCrewCalls,
   applicationCount: (callId) => demoApplications.filter((a) => a.crew_call_id === callId).length,
   craftName: (craftId) => craftById(craftId)?.craft_name ?? null,
+  consent: (userId) => settingsFor(userId).tracking_consent === true,
 });
 
 export default router;

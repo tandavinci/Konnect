@@ -9,6 +9,11 @@
  * (RATE_LIMIT_MAX_REQUESTS per window) to have room for about 50 requests. Exits 0 only if every step passes.
  */
 import dotenv from 'dotenv';
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { ffmpegPath } from '../src/media/ffmpeg';
 dotenv.config();
 
 const BASE_URL = (process.env.BASE_URL || `http://localhost:${process.env.PORT || '4000'}`).replace(/\/$/, '');
@@ -271,7 +276,59 @@ async function main() {
     if (profile.body.data.links?.[0]?.platform !== 'vimeo') throw new Error('link not on profile');
     expectStatus(await call('PUT', '/profiles/me/links', poster.token, { links: [{ label: 'x', url: 'javascript:alert(1)' }] }), 400, 'bad link');
   });
-  console.log(`\nSmoke test passed (${stepNo} steps).`);
+  // ----- Profile media, activity events, ads -----
+  await step('profile media: a still uploads, is converted to WebP and appears on the profile', async () => {
+    const form = new FormData();
+    form.append('file', new Blob([PNG], { type: 'image/png' }), 'still.png');
+    const res = await fetch(`${API}/profile-media/stills/1`, { method: 'POST', headers: { Authorization: `Bearer ${poster.token}` }, body: form });
+    const body: any = await res.json();
+    if (res.status !== 201) throw new Error(`still upload: HTTP ${res.status} ${JSON.stringify(body)}`);
+    const served = await fetch(body.data.url);
+    if (served.status !== 200 || served.headers.get('content-type') !== 'image/webp') throw new Error(`still not served as image/webp: ${served.status}`);
+    const profile = await call('GET', `/profiles/${poster.id}`);
+    if (!profile.body.data.media?.some((m: { slot: number }) => m.slot === 1)) throw new Error('still missing from profile media');
+    expectStatus(await call('POST', '/profile-media/stills/5', poster.token), 400, 'slot 5');
+  });
+  await step('profile media: a 3 second H.264 clip goes init, direct upload, complete, and gets a poster', async () => {
+    const clip = path.join(os.tmpdir(), `konnect-smoke-${run}.mp4`);
+    const made = spawnSync(ffmpegPath(), ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=5', '-t', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', clip], { encoding: 'utf-8' });
+    if (made.status !== 0) throw new Error(`could not generate a clip: ${made.stderr}`);
+    const bytes = fs.readFileSync(clip);
+    fs.unlinkSync(clip);
+    const init = await call('POST', '/profile-media/video/init', poster.token, { mime: 'video/mp4', bytes: bytes.length });
+    expectStatus(init, 201, 'video init');
+    const form = new FormData();
+    for (const [k, v] of Object.entries(init.body.data.upload.fields as Record<string, string>)) form.append(k, v);
+    form.append('file', new Blob([new Uint8Array(bytes)], { type: 'video/mp4' }), 'clip.mp4');
+    const put = await fetch(init.body.data.upload.url, { method: 'POST', body: form });
+    if (put.status >= 300) throw new Error(`direct upload: HTTP ${put.status}`);
+    const done = await call('POST', '/profile-media/video/complete', poster.token, { key: init.body.data.key });
+    expectStatus(done, 201, 'video complete');
+    if (done.body.data.slot !== 4 || !done.body.data.poster_url) throw new Error('video slot or poster missing');
+    const poster1 = await fetch(done.body.data.poster_url);
+    if (poster1.status !== 200) throw new Error(`poster not served: ${poster1.status}`);
+  });
+  await step('events: consent off drops impressions, consent on keeps them, ad link has a Sponsored label', async () => {
+    const uuid = () => require('crypto').randomUUID() as string;
+    const off = await call('POST', '/events', applicant.token, { events: [
+      { id: uuid(), type: 'react', target_type: 'post', target_id: postId },
+      { id: uuid(), type: 'impression', target_type: 'post', target_id: postId },
+    ] });
+    expectStatus(off, 200, 'events with consent off');
+    if (off.body.data.accepted !== 1 || off.body.data.dropped !== 1) throw new Error(`consent off: ${JSON.stringify(off.body.data)}`);
+    expectStatus(await call('PUT', '/settings', applicant.token, { tracking_consent: true }), 200, 'consent on');
+    const on = await call('POST', '/events', applicant.token, { events: [{ id: uuid(), type: 'impression', target_type: 'post', target_id: postId }] });
+    if (on.body.data.accepted !== 1) throw new Error(`consent on: ${JSON.stringify(on.body.data)}`);
+    expectStatus(await call('PUT', '/settings', applicant.token, { tracking_consent: false }), 200, 'consent off again');
+    expectStatus(await call('POST', '/settings/activity/reset', applicant.token), 200, 'reset recommendations');
+    const feed = await call('GET', '/feed?limit=50', applicant.token);
+    const items = feed.body.data.items as { type: string; data: { label?: string } }[];
+    items.forEach((it, i) => {
+      if (it.type !== 'ad') return;
+      if (i < 5) throw new Error(`ad at position ${i + 1}`);
+      if (it.data.label !== 'Sponsored') throw new Error('ad without the Sponsored label');
+    });
+  });  console.log(`\nSmoke test passed (${stepNo} steps).`);
 }
 
 main().catch((err) => {

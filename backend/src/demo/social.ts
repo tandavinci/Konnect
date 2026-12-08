@@ -10,6 +10,7 @@ import { parsePagination, paginatedResponse } from '../utils/pagination';
 import { parseSafeHttpsUrl } from '../utils/url';
 import { createPostSchema, createPostCommentSchema, reportSchema } from '../validators/posts.validators';
 import { feedQuerySchema } from '../validators/feed.validators';
+import { eventsBodySchema, FUNCTIONAL_EVENTS } from '../validators/events.validators';
 import { demoInterests, demoUserInterests, demoUsers } from './data';
 
 export interface SocialContext {
@@ -20,7 +21,17 @@ export interface SocialContext {
   calls: () => any[];
   applicationCount: (callId: string) => number;
   craftName: (craftId: number) => string | null;
+  /** Live tracking consent from the demo settings. */
+  consent: (userId: string) => boolean;
 }
+
+// Sample house ads, same fields as AdCard in feed/ads.ts. Names are invented.
+const demoAd = {
+  id: '00000000-0000-4000-8000-0000000000a1', advertiser_name: 'Sample Lens Rentals', headline: 'Cine primes, weekly rates',
+  body: 'Full-frame primes and a camera package for short shoots. Sample ad.', media_url: null as string | null,
+  cta_label: 'See the kit list', cta_url: 'https://example.com/sample-lens-rentals', label: 'Sponsored' as const,
+};
+const demoEvents = new Map<string, number>(); // userId -> stored action count
 
 interface DemoPost { id: string; author_id: string; kind: string; body: string; link_url: string | null; interest_ids: number[]; status: string; created_at: string }
 interface DemoComment { id: string; post_id: string; author_id: string; body: string; status: string; created_at: string }
@@ -195,6 +206,10 @@ export function mountSocialRoutes(router: Router, ctx: SocialContext) {
         for (const lane of lanes) if (lane[i]) items.push(lane[i]);
       }
     }
+    // One sample house ad after the first 5 items, For you tab only.
+    if (q.filter === 'for_you' && items.length > 5) {
+      items = [...items.slice(0, 5), { type: 'ad' as const, id: demoAd.id, reason: { code: 'sponsored', text: 'Sponsored' }, data: demoAd }, ...items.slice(5)];
+    }
     const offset = q.cursor ? Number(Buffer.from(q.cursor, 'base64url').toString()) || 0 : 0;
     const page = items.slice(offset, offset + q.limit);
     const next = offset + q.limit;
@@ -202,6 +217,27 @@ export function mountSocialRoutes(router: Router, ctx: SocialContext) {
     res.json({ data: { items: page, cursor: hasMore ? Buffer.from(String(next)).toString('base64url') : null, filter: q.filter, caught_up: !hasMore } });
   });
 
+  // Activity events: actions are kept; impressions, dwell and skips only with tracking consent.
+  router.post('/events', validate(eventsBodySchema), (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    const events = req.body.events as { id: string; type: string }[];
+    const consent = ctx.consent(user.id);
+    const kept = events.filter((e) => (FUNCTIONAL_EVENTS as readonly string[]).includes(e.type) || consent);
+    demoEvents.set(user.id, (demoEvents.get(user.id) ?? 0) + kept.filter((e) => (FUNCTIONAL_EVENTS as readonly string[]).includes(e.type)).length);
+    res.json({ data: { accepted: kept.length, dropped: events.length - kept.length } });
+  });
+  router.post('/settings/activity/reset', (req: Request, res: Response) => {
+    if (!ctx.requireUser(req, res)) return;
+    res.json({ data: { reset: true } });
+  });
+  router.delete('/settings/activity', (req: Request, res: Response) => {
+    const user = ctx.requireUser(req, res);
+    if (!user) return;
+    const n = demoEvents.get(user.id) ?? 0;
+    demoEvents.delete(user.id);
+    res.json({ data: { events_deleted: n } });
+  });
   router.post('/feed/hide', (req: Request, res: Response) => {
     const user = ctx.requireUser(req, res);
     if (!user) return;

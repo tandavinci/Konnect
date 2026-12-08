@@ -1,6 +1,7 @@
 import { query } from '../config/database';
 import { crewCallService } from '../services/crewcall.service';
 import { Candidate, Intent, ViewerContext, ViewerInterest } from './types';
+import { AFFINITY_DAILY_DECAY, applyAffinity } from './affinity';
 
 /**
  * Candidate generation. Each generator is one fixed-text query with a hard LIMIT and
@@ -64,9 +65,20 @@ export async function loadViewer(userId: string): Promise<LoadedViewer> {
      WHERE ui.user_id = $1`,
     [userId]
   );
-  const interests: ViewerInterest[] = interestRows.rows.map((r: any) => ({
+  const picked: ViewerInterest[] = interestRows.rows.map((r: any) => ({
     id: r.id, label: r.label, weight: Number(r.weight), source: r.source, ageDays: Number(r.age_days),
   }));
+  // Learned affinity (decayed to today) moves picked interests and adds inferred ones.
+  const affinityRows = await query(
+    `SELECT a.interest_id, i.label, a.score * POWER($2::real, EXTRACT(EPOCH FROM (NOW() - a.updated_at)) / 86400) AS score
+     FROM user_interest_affinity a JOIN interests i ON i.id = a.interest_id
+     WHERE a.user_id = $1`,
+    [userId, AFFINITY_DAILY_DECAY]
+  );
+  const interests = applyAffinity(
+    picked,
+    affinityRows.rows.map((r: any) => ({ interest_id: r.interest_id, label: r.label, score: Number(r.score) }))
+  ) as ViewerInterest[];
 
   // Adjacent: craft interests in the departments of the picked crafts (or the member's own) that were not picked.
   const adjacent = await query(

@@ -455,6 +455,23 @@ async function seed() {
     }
     console.log(`  Created ${notes.length} notifications`);
 
+    // House ads: sample advertisers with invented names. No billing, no network. Idempotent by name + headline.
+    const adSeeds = [
+      { advertiser: 'Sample Lens Rentals', headline: 'Cine primes, weekly rates', body: 'Full-frame primes and a camera package for short shoots. Sample ad.', cta: 'See the kit list', url: 'https://example.com/sample-lens-rentals', interests: ['topic-gear', 'topic-lighting'], city: null },
+      { advertiser: 'Sample Colour Lab', headline: 'Book a grade slot before the festival deadline', body: 'Two-day turnaround on shorts under 20 minutes. Sample ad.', cta: 'Check availability', url: 'https://example.com/sample-colour-lab', interests: ['topic-colour-and-grade', 'topic-festivals'], city: null },
+      { advertiser: 'Sample Frame Festival', headline: 'Submissions close in three weeks', body: 'Short films, music videos and web series welcome. Sample ad.', cta: 'Read the rules', url: 'https://example.com/sample-frame-festival', interests: ['genre-short-film', 'topic-festivals'], city: null },
+      { advertiser: 'Sample Sound Stage', headline: 'Quiet stage in Andheri, by the day', body: 'Treated room with a control booth and parking. Sample ad.', cta: 'See photos and rates', url: 'https://example.com/sample-sound-stage', interests: ['topic-sound-design'], city: 'Mumbai' },
+      { advertiser: 'Sample Gaffer Supply', headline: 'Grip and lighting kit, delivered to set', body: 'Stands, flags, diffusion and cables. Sample ad.', cta: 'Browse the catalogue', url: 'https://example.com/sample-gaffer-supply', interests: ['topic-lighting', 'topic-gear'], city: null },
+    ];
+    for (const ad of adSeeds) {
+      await client.query(
+        `INSERT INTO ad_campaigns (advertiser_name, headline, body, cta_label, cta_url, interest_ids, city)
+         SELECT $1::varchar, $2::varchar, $3::varchar, $4::varchar, $5::varchar, COALESCE((SELECT array_agg(id) FROM interests WHERE slug = ANY($6::text[])), '{}'), $7::varchar
+         WHERE NOT EXISTS (SELECT 1 FROM ad_campaigns WHERE advertiser_name = $1::varchar AND headline = $2::varchar)`,
+        [ad.advertiser, ad.headline, ad.body, ad.cta, ad.url, ad.interests, ad.city]
+      );
+    }
+    console.log(`  Ensured ${adSeeds.length} sample house ads`);
     await client.query('COMMIT');
     console.log(`\nSeed completed successfully. Log in with any seeded email and password "${DEMO_PASSWORD}".`);
   } catch (err) {

@@ -17,6 +17,7 @@ import followsRoutes from './follows.routes';
 import postsRoutes from './posts.routes';
 import feedRoutes from './feed.routes';
 import profileMediaRoutes from './profile-media.routes';
+import eventsRoutes from './events.routes';
 
 const router = Router();
 
@@ -38,5 +39,6 @@ router.use('/follows', followsRoutes);
 router.use('/posts', postsRoutes);
 router.use('/feed', feedRoutes);
 router.use('/profile-media', profileMediaRoutes);
+router.use('/events', eventsRoutes);
 
 export default router;

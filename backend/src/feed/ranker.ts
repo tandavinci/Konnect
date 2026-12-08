@@ -12,7 +12,7 @@ import { Candidate, FeatureValues, FeedMode, ItemType, RankedItem, Reason, Viewe
 const HOUR_MS = 3_600_000;
 const TYPES: ItemType[] = ['post', 'call', 'person'];
 
-export const itemKey = (type: ItemType, id: string) => `${type}:${id}`;
+export const itemKey = (type: ItemType | 'ad', id: string) => `${type}:${id}`;
 
 function ageHours(c: Candidate, now: number): number {
   return Math.max(0, (now - new Date(c.createdAt).getTime()) / HOUR_MS);

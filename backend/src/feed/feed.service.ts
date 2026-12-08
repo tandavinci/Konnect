@@ -2,7 +2,9 @@ import { randomUUID } from 'crypto';
 import { query } from '../config/database';
 import { AppError } from '../middleware/errorHandler';
 import { postsService, PostView } from '../services/posts.service';
+import { eventsService } from '../services/events.service';
 import { generateCandidates, loadViewer } from './candidates';
+import { AdCard, countAdServed, hydrateAds, loadAdCandidates, pickAds, slotAds } from './ads';
 import { rankFeed, itemKey } from './ranker';
 import {
   Cursor, decodeCursor, encodeCursor, loadServed, loadSnapshot, markServed, saveSnapshot, SnapshotItem,
@@ -37,10 +39,10 @@ export interface CallCard {
   application_count: number;
 }
 export interface FeedItem {
-  type: ItemType;
+  type: ItemType | 'ad';
   id: string;
   reason: Reason;
-  data: PostView | PersonCard | CallCard;
+  data: PostView | PersonCard | CallCard | AdCard;
 }
 export interface FeedPage {
   items: FeedItem[];
@@ -85,25 +87,33 @@ async function hydrate(userId: string, entries: SnapshotItem[]): Promise<FeedIte
   const hiddenRows = await query(`SELECT item_type, item_id FROM feed_hidden WHERE user_id = $1`, [userId]);
   const hidden = new Set<string>(hiddenRows.rows.map((h: { item_type: ItemType; item_id: string }) => itemKey(h.item_type, h.item_id)));
   const live = entries.filter((e) => !hidden.has(itemKey(e.type, e.id)));
-  const [posts, people, calls] = await Promise.all([
+  const [posts, people, calls, ads] = await Promise.all([
     postsService.hydrate(live.filter((e) => e.type === 'post').map((e) => e.id), userId),
     hydratePeople(live.filter((e) => e.type === 'person').map((e) => e.id)),
     hydrateCalls(live.filter((e) => e.type === 'call').map((e) => e.id)),
+    hydrateAds(live.filter((e) => e.type === 'ad').map((e) => e.id)),
   ]);
   const postById = new Map(posts.map((p) => [p.id, p]));
   const out: FeedItem[] = [];
   for (const e of live) {
-    const data = e.type === 'post' ? postById.get(e.id) : e.type === 'person' ? people.get(e.id) : calls.get(e.id);
+    const data = e.type === 'post' ? postById.get(e.id) : e.type === 'person' ? people.get(e.id) : e.type === 'call' ? calls.get(e.id) : ads.get(e.id);
     if (data) out.push({ type: e.type, id: e.id, reason: e.reason, data });
   }
+  await countAdServed(out.filter((i) => i.type === 'ad').map((i) => i.id));
   return out;
 }
 
 async function buildSnapshot(userId: string, mode: FeedMode, exclude: ReadonlySet<string>): Promise<SnapshotItem[]> {
   const loaded = await loadViewer(userId);
   const candidates = await generateCandidates(loaded);
-  const ranked = rankFeed({ viewer: loaded.viewer, candidates, now: Date.now(), mode, seen: exclude, limit: SNAPSHOT_SIZE });
-  return ranked.map((r) => ({ type: r.type, id: r.id, reason: r.reason }));
+  // Posts this member already scrolled past (only recorded while tracking is on) stay out of a fresh session.
+  const seen = new Set<string>([...exclude, ...(await eventsService.seenKeys(userId))]);
+  const ranked = rankFeed({ viewer: loaded.viewer, candidates, now: Date.now(), mode, seen, limit: SNAPSHOT_SIZE });
+  const organic: SnapshotItem[] = ranked.map((r) => ({ type: r.type, id: r.id, reason: r.reason }));
+  // Ads are slotted after ranking and never compete with organic items. Only the For you tab carries them.
+  if (mode !== 'for_you') return organic;
+  const ads = await pickAds(userId, await loadAdCandidates(loaded.viewer));
+  return slotAds(organic, ads);
 }
 
 export class FeedService {

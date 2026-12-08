@@ -61,6 +61,8 @@ interface World {
   craftId: number;
   missingId: string;
   afterApply?: () => Promise<void>;
+  /** Make sure the feed has a sample ad to show (the demo always has one). */
+  seedAd?: () => Promise<void>;
   notificationsReady: (token: string) => Promise<void>;
 }
 
@@ -119,6 +121,18 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   await keep('feed_for_you', send('get', '/feed?limit=5', dir));
   await keep('feed_following', send('get', '/feed?filter=following', dir));
   await keep('err_feed_validation', send('get', '/feed?limit=0', dir));
+  // Activity events, activity settings and a feed with a Sponsored card
+  await keep('events_ingest', send('post', '/events', dir, { events: [
+    { id: randomUUID(), type: 'react', target_type: 'post', target_id: postId },
+    { id: randomUUID(), type: 'impression', target_type: 'post', target_id: postId },
+  ] }));
+  await keep('err_events_validation', send('post', '/events', dir, { events: [] }));
+  await keep('settings_activity_reset', send('post', '/settings/activity/reset', dir));
+  await keep('settings_activity_delete', send('delete', '/settings/activity', dir));
+  for (let i = 0; i < 7; i++) await send('post', '/posts', dop, { body: `Parity post ${i}`, interest_ids: tagIds });
+  await world.seedAd?.();
+  const adFeed = await keep('feed_with_ad', send('get', '/feed?limit=50', dir));
+  rec['feed_has_ad'] = { status: 200, shape: (adFeed.data.items as { type: string }[]).some((i) => i.type === 'ad') ? 'yes' : 'no' };
   await keep('post_delete', send('delete', `/posts/${postId}`, dop));
   await keep('profile_update', send('put', '/profiles/me', dir, { bio: 'Directs shorts out of Mumbai.', primary_craft_id: world.craftId }));
   await keep('links_put', send('put', '/profiles/me/links', dir, { links: [{ label: 'IMDb', url: 'https://www.imdb.com/name/nm0000001/' }, { label: 'Reel', url: 'https://vimeo.com/123' }] }));
@@ -217,6 +231,9 @@ describe('demo mode matches the real API', () => {
         if (token) r = r.set('Authorization', `Bearer ${token}`);
         if (file) return r.attach('file', file, 'p.png');
         return body ? r.send(body) : r;
+      },
+      seedAd: async () => {
+        await query(`INSERT INTO ad_campaigns (advertiser_name, headline, body, cta_label, cta_url) VALUES ('Sample Co', 'Headline', 'Body', 'Open', 'https://example.com/x')`);
       },
       directorLogin: { email: 'director@parity.test', password: 'demo123456' },
       dopLogin: { email: 'dop@parity.test', password: 'demo123456' },

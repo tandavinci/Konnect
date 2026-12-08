@@ -3,7 +3,7 @@ import { SNAPSHOT_TTL_SECONDS } from './weights';
 import { ItemType, Reason } from './types';
 
 export interface SnapshotItem {
-  type: ItemType;
+  type: ItemType | 'ad';
   id: string;
   reason: Reason;
 }
