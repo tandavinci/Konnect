@@ -461,6 +461,7 @@ async function seed() {
       { advertiser: 'Sample Colour Lab', headline: 'Book a grade slot before the festival deadline', body: 'Two-day turnaround on shorts under 20 minutes. Sample ad.', cta: 'Check availability', url: 'https://example.com/sample-colour-lab', interests: ['topic-colour-and-grade', 'topic-festivals'], city: null },
       { advertiser: 'Sample Frame Festival', headline: 'Submissions close in three weeks', body: 'Short films, music videos and web series welcome. Sample ad.', cta: 'Read the rules', url: 'https://example.com/sample-frame-festival', interests: ['genre-short-film', 'topic-festivals'], city: null },
       { advertiser: 'Sample Sound Stage', headline: 'Quiet stage in Andheri, by the day', body: 'Treated room with a control booth and parking. Sample ad.', cta: 'See photos and rates', url: 'https://example.com/sample-sound-stage', interests: ['topic-sound-design'], city: 'Mumbai' },
+      { advertiser: 'Sample Film Insurance', headline: 'Equipment cover for short shoots', body: 'Day-by-day cover for cameras, lights and sound kit. Sample ad.', cta: 'Get a sample quote', url: 'https://example.com/sample-film-insurance', interests: [] as string[], city: null },
       { advertiser: 'Sample Gaffer Supply', headline: 'Grip and lighting kit, delivered to set', body: 'Stands, flags, diffusion and cables. Sample ad.', cta: 'Browse the catalogue', url: 'https://example.com/sample-gaffer-supply', interests: ['topic-lighting', 'topic-gear'], city: null },
     ];
     for (const ad of adSeeds) {
