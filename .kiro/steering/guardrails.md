@@ -1,12 +1,14 @@
 # Project Steering & Architectural Guardrails
 
 ## 1. Current System Reality & State
-* **Status:** Demo-grade prototype. Do **not** treat this as production-ready or assume real database paths work.
-* **Verified:** Backend, web, and mobile (Expo) compile. Demo mode runs without a DB (`200 OK` on login, feed, jobs, crew-calls, teams).
-* **Unverified / Broken Paths:**
-  * **Zero DB Execution:** Postgres, PostGIS, Redis, and Docker have never run. All 14 migrations, `seed.ts`, and real SQL queries are untested.
-  * **Mobile Hardware:** Expo Go on a physical phone is untested (blocked by local firewall).
-  * **UX & QA:** Interactive browser checks (`Ctrl+K`, `Esc`, error states) are untested. Zero automated tests exist.
+* **Status:** Working prototype on a real stack. Real mode is the default and runs on Postgres + PostGIS, Redis and MinIO. Do **not** treat it as production-ready.
+* **Verified:** Migrations 001-017 and `seed.ts` ran on a real database. Backend vitest suite (35 tests), the 17-step smoke script and 9 Playwright specs passed locally. Ctrl+K, Esc and error states were checked in a browser. The Expo web build ran over the LAN against the real API. Demo mode is opt-in (`DEMO_MODE=true`) and a parity test compares it to the real API.
+* **Unverified / Open:**
+  * **Mobile Hardware:** Expo Go on a physical phone is untested. Real push delivery needs an EAS project id and a device.
+  * **Storage:** Only MinIO was tested, not real AWS S3. Cloudinary is not implemented.
+  * **CI:** The GitHub Actions workflow has not run on GitHub yet.
+  * **Deferred:** Email verification and sock-puppet checks for Raves. Breaking dependency upgrades (Next.js, Expo SDK, socket.io-client, zod 4).
+  * **Not exercised:** Socket handler edge cases, the 11th-crew-call daily cap, pitch comment caps, full `docker compose up` of backend and frontend containers.
 
 ---
 

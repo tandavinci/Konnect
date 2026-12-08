@@ -1,11 +1,33 @@
 # Konnect
 
-A professional networking, hiring, and portfolio platform for filmmakers and crew across all 24 film crafts.
+Konnect is a hiring and portfolio network for film crew across all 24 crafts. A director or producer posts a crew call for specific shoot dates. Konnect lists the crew who match on craft, skills, gear, availability dates and distance, and the poster picks applicants and forms a team with a group chat. Crew build a public profile with portfolio links and collect Raves (one per person) from people they have worked with.
 
-Reddit-style meritocracy meets LinkedIn-style professional networking. Public comment pitches for job postings, gated direct messaging, a karma-based "Rave" system for verified social proof, and Crew Calls that match open shoot days to crew who are free, nearby and own the gear.
+Alongside crew calls there is a public job board where crew pitch in comments, gated direct messaging, and a Rave-based Shield Check: free accounts need 5 Raves before they can post jobs.
 
 The app runs against a real database by default. A no-database demo mode exists, but you have to turn it on (see [Demo mode](#demo-mode-opt-in)).
 
+## Features
+
+- **Real mode by default.** Postgres 16 with PostGIS, Redis and MinIO (S3-compatible storage) run from `docker-compose.yml`. `npm run setup` starts them, runs migrations 001-017 and loads seed data.
+- **Crew Calls.** Create, edit and cancel a call with craft, dates, location, day rate, required skills and gear. Matching filters by craft, skills, gear, availability dates and radius (PostGIS) and orders by match score. Crew apply in one tap with a rate and a note. The poster reviews applicants and accepts or declines. A daily cap limits how many calls one user can post.
+- **Teams.** The poster forms a team from the accepted applicants of a call. Members get a group chat (REST history plus live Socket.io). Members can be added, removed or can leave.
+- **Onboarding and profile editor.** Craft, home city, optional live location, skills, gear, availability windows and day rate, on web and mobile.
+- **Notifications and push.** Crew call and team events use their own types: `CREW_CALL_INVITE`, `CREW_CALL_APPLICATION`, `CREW_CALL_ACCEPTED`, `CREW_CALL_REJECTED`, `TEAM_FORMED`, `TEAM_MEMBER_ADDED`. The mobile app registers its Expo push token with the backend. The backend sends through the Expo push API and stores each delivery result.
+- **Uploads.** Headshots and portfolio images go to an S3-compatible bucket. File type is checked by content, not by file name.
+- **Fail-closed security.** The server will not start without `JWT_SECRET`, `DATABASE_URL`, `REDIS_URL` and an explicit `CORS_ORIGIN` (`*` is rejected). Rate limits live in Redis and return 503 when Redis is down. Refresh tokens rotate, and reusing an old one revokes the whole token family. The Shield Check reads Raves and tier from the database, not from the token.
+- **Web parity.** Crew calls, applications, teams, onboarding and profile editor on the web dashboard. `Ctrl+K` / `Cmd+K` opens the command menu, `Esc` closes menus, drawers and dialogs, and `g c` / `g t` jump to Crew calls and Teams.
+- **Tests and CI.** vitest + supertest on real Postgres and Redis, a 17-step smoke script against a live API, Playwright specs for the web app, and a GitHub Actions workflow.
+- **Opt-in demo mode.** `npm run demo` serves in-memory, stateful data without a database. A parity test compares it to the real API.
+
+## Known limitations / not yet verified
+
+- The app has not run in Expo Go on a physical phone. Only the Expo web build over the LAN was exercised.
+- Real push delivery is unverified. It needs an EAS project id and a physical device. Only a local stand-in for the Expo push API was used.
+- Uploads were tested against MinIO only, not AWS S3. Cloudinary is not implemented.
+- The GitHub Actions workflow has not completed a run on GitHub yet. It passes actionlint.
+- Email verification and checks against fake accounts giving Raves are deferred (they need an email provider and a product rule).
+- Breaking dependency upgrades are pending: Next.js (critical advisories), the Expo SDK, socket.io-client, zod 4, uuid. See `npm audit`.
+- Not exercised: socket handler edge cases, the 11th-crew-call daily cap, the pitch comment caps, live-location pin on a device, mobile edit/cancel buttons, and a full `docker compose up` of the backend and frontend containers.
 ## Tech Stack
 
 | Layer | Technology |
@@ -93,7 +115,7 @@ All commands run from the repository root. PowerShell, bash and zsh all work.
    | editor@, actor@, gaffer@, sound@, grip@, costume@, composer@, makeup@, ad@, newcomer@ (all `demo.com`) | Other crafts | Free |
    | colorist@demo.com | Colorist | Pro |
 
-The compose file also defines ackend and rontend services for running the apps in containers. The steps above are the tested path.
+The compose file also defines the backend and frontend services for running the apps in containers. The steps above are the tested path.
 
 ## Mobile (Expo)
 
@@ -166,6 +188,7 @@ Same API, same demo logins as above. Crew calls, applications, teams, notificati
 | Phone cannot reach the API | Same Wi-Fi, `mobile/.env` has the current LAN IP (rerun `write-mobile-env.ps1`), firewall script run once, Expo restarted. |
 | Port 3000 or 8082 already in use | Stop the other process, or pick another port (`npx next dev -p 3001`, `npx expo start --port 8083`) and add it to `CORS_ORIGIN`. |
 | Uploads fail | MinIO must be running (`docker compose ps`) and `S3_*` in `backend/.env` must match the MinIO credentials. |
+
 ## API Endpoints
 
 ### Auth
@@ -197,12 +220,14 @@ Same API, same demo logins as above. Crew calls, applications, teams, notificati
 | PATCH | `/api/v1/jobs/:id` | Update job |
 | POST | `/api/v1/jobs/:id/comments` | Pitch on a job |
 | GET | `/api/v1/jobs/:id/comments` | Get pitches |
+| DELETE | `/api/v1/jobs/:id/comments/:commentId` | Delete a pitch |
 
 ### Location (PostGIS)
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | PUT | `/api/v1/location/home` | Set home location |
 | PUT | `/api/v1/location/live` | Update GPS coords |
+| DELETE | `/api/v1/location/live` | Stop sharing live location |
 | GET | `/api/v1/location/me` | Get my location |
 | GET | `/api/v1/location/nearby` | Find nearby crew |
 | GET | `/api/v1/location/search` | Search by city |
@@ -211,7 +236,7 @@ Same API, same demo logins as above. Crew calls, applications, teams, notificati
 ### Crew Calls
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/v1/crew-calls` | Post a call (Shield Check, 10/day for Free) |
+| POST | `/api/v1/crew-calls` | Post a call (Shield Check, daily cap per user) |
 | GET | `/api/v1/crew-calls` | Open calls (`craft_id`, `city`, `urgency`) |
 | GET | `/api/v1/crew-calls/:id` | Call details |
 | PUT / DELETE | `/api/v1/crew-calls/:id` | Edit or cancel (poster only) |
@@ -220,7 +245,8 @@ Same API, same demo logins as above. Crew calls, applications, teams, notificati
 | GET | `/api/v1/crew-calls/:id/applications` | Applicants (poster only) |
 | PATCH | `/api/v1/crew-calls/applications/:appId` | Accept or decline (`{ accept }`) |
 | GET | `/api/v1/crew-calls/my/applications` | My applications |
-| GET / POST / DELETE | `/api/v1/crew-calls/profile/skills`, `/equipment`, `/availability` | Skills, gear and availability for matching |
+| GET / POST | `/api/v1/crew-calls/profile/skills`, `/equipment`, `/availability` | List and add skills, gear and availability for matching |
+| DELETE | `/api/v1/crew-calls/profile/skills/:skillId`, `/equipment/:equipmentId`, `/availability/:availabilityId` | Remove one entry |
 
 ### Teams
 | Method | Endpoint | Description |
@@ -230,12 +256,15 @@ Same API, same demo logins as above. Crew calls, applications, teams, notificati
 | GET | `/api/v1/teams`, `/api/v1/teams/:id` | My teams, team with members |
 | GET / POST | `/api/v1/teams/:id/messages` | Group chat history and send |
 | POST / DELETE | `/api/v1/teams/:id/members[/:userId]` | Add, remove or leave |
+
+
 ### Profiles & Crafts
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/api/v1/profiles/:userId` | Public profile |
 | PUT | `/api/v1/profiles/me` | Update my craft, bio, portfolio and home city |
 | GET | `/api/v1/crafts` | All crafts (grouped) |
+| GET | `/api/v1/crafts/:id` | One craft |
 
 ### Chat
 | Method | Endpoint | Description |

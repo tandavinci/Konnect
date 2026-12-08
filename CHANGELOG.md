@@ -1,0 +1,56 @@
+# Changelog
+
+All notable changes to Konnect are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [dec12 update] - 2026-12-12
+
+Moves the app from a demo-only prototype to a real-database app. Postgres, PostGIS, Redis and MinIO now run, and migrations 001-017, the seed, the backend tests, the smoke script and the Playwright specs were run against them.
+
+### Added
+- Crew Calls: create, edit and cancel; matching by craft, skills, gear, availability dates and radius with a match score; one-tap apply; applicant review with accept or decline.
+- Teams formed from accepted applicants, with group chat over REST and Socket.io, and add, remove and rejoin of members.
+- Onboarding and profile editor on web and mobile: craft, home city, live location opt-in and opt-out, skills, gear, availability, day rate.
+- Six notification types: `CREW_CALL_INVITE`, `CREW_CALL_APPLICATION`, `CREW_CALL_ACCEPTED`, `CREW_CALL_REJECTED`, `TEAM_FORMED`, `TEAM_MEMBER_ADDED`.
+- Push pipeline: `POST/DELETE /api/v1/notifications/token`, Expo push dispatch in batches, delivery results stored in `push_deliveries`, tap routing in the mobile app.
+- S3-compatible upload provider with MinIO in local dev.
+- Migrations 015 (push tokens and deliveries), 016 (refresh token families), 017 (unique chat room without a job).
+- Idempotent seed: 14 users in Mumbai, Bengaluru and Chennai, 4 crew calls, 7 applications, 1 team.
+- Web pages for crew calls, applications, teams, onboarding and profile edit. `Ctrl+K` entries, `g c` and `g t` shortcuts, `Esc` to close menus, drawers and dialogs.
+- Tests: backend vitest suite (8 files, 35 tests), a 17-step smoke script, 9 Playwright specs.
+- GitHub Actions workflow with Postgres and Redis service containers, now also triggered on `dec12`.
+- Multi-stage Dockerfile, `.env.example` files, `npm run setup`, `scripts/write-mobile-env.ps1`, `scripts/allow-firewall.ps1`.
+
+### Changed
+- Real mode is the default. Demo mode needs `DEMO_MODE=true`, refuses `NODE_ENV=production`, keeps state for crew calls, teams and notifications, and has a parity test against the real API.
+- Backend default port is 4000. API and socket URLs in web and mobile come from environment variables, with no built-in addresses.
+- `/health` reports database and Redis state and returns 503 when either is down.
+- README rewritten for real-mode setup, tests, mobile and demo.
+- Non-breaking dependency fixes and Expo patch alignment.
+
+### Fixed
+- Crew call matching SQL: removed the invalid `DISTINCT` ordering, parameterized the point, made availability a filter.
+- `GET /crew-calls/my/applications` was shadowed by `/:id`.
+- Team chat: non-members could post, and `member_ids` accepted users who were not accepted applicants. Both now return 403.
+- Socket handlers: sender name field, membership check on `typing`.
+- Mobile socket listener race and concurrent token refresh.
+- The build now copies the `.sql` migration files to `dist`.
+
+### Security
+- Config fails closed: no fallback JWT secret or database password, wildcard CORS rejected, missing variables stop startup.
+- Shield Check reads `account_tier` and `total_raves` from the database, not the JWT.
+- Crew call inputs are validated with zod. Latitude and longitude never reach SQL as text.
+- Rate limits are stored in Redis and return 503 when Redis is unavailable.
+- Refresh token reuse revokes the token family.
+- Uploads: memory storage, content-based type check, no `/uploads` static route.
+
+### Known issues
+- Not run on a physical phone in Expo Go. Real push delivery, real AWS S3 and a GitHub Actions run are unverified.
+- Email verification and fake-account checks for Raves are deferred.
+- Breaking upgrades pending: Next.js, Expo SDK, socket.io-client, zod 4, uuid.
+- Web `refreshUser` clears tokens on any error, so a network drop logs the user out.
+- `requireTier` in `middleware/auth.ts` still reads the tier from the JWT. No route uses it.
+- Rate limit message says "Try again in a minute" but the global window is 15 minutes.
+
+## [Initial] - Initial commit
+
+Filmmakers platform: auth, Raves, job board with pitches, location, chat, notifications.
