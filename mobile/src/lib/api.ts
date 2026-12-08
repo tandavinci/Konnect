@@ -103,6 +103,7 @@ export interface VerificationStatus {
   reason_code: string | null;
   purpose: string;
 }
+export interface FollowState { following: boolean; follower_count: number; following_count: number }
 export interface Skill { id: string; skill_name: string; category: 'technical' | 'software' | 'specialty' | 'general' }
 export interface Equipment {
   id: string;
@@ -161,7 +162,9 @@ export type NotificationType =
   | 'CREW_CALL_ACCEPTED'
   | 'CREW_CALL_REJECTED'
   | 'TEAM_FORMED'
-  | 'TEAM_MEMBER_ADDED';
+  | 'TEAM_MEMBER_ADDED'
+  | 'NEW_FOLLOWER'
+  | 'POST_COMMENT_RECEIVED';
 
 export type PushPlatform = 'ios' | 'android' | 'web';
 
@@ -319,6 +322,18 @@ class ApiClient {
 
   async withdrawVerification() {
     return this.request<{ deleted: number }>('/verification', { method: 'DELETE' });
+  }
+
+  async getFollowState(userId: string) {
+    return this.request<FollowState>(`/follows/${userId}`);
+  }
+
+  async follow(userId: string) {
+    return this.request<FollowState>(`/follows/${userId}`, { method: 'POST' });
+  }
+
+  async unfollow(userId: string) {
+    return this.request<FollowState>(`/follows/${userId}`, { method: 'DELETE' });
   }
 
   async getMe() {

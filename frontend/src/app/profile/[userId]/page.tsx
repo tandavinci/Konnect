@@ -26,6 +26,8 @@ interface Profile {
   home_state: string | null;
   created_at: string;
   verified: boolean;
+  follower_count: number;
+  following_count: number;
 }
 
 function linkLabel(url: string, idx: number) {
@@ -47,6 +49,8 @@ export default function UserProfilePage() {
   const [error, setError] = useState('');
   const [retryable, setRetryable] = useState(true);
   const [raving, setRaving] = useState(false);
+  const [following, setFollowing] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -75,6 +79,25 @@ export default function UserProfilePage() {
     if (!user) return;
     api.request(`/raves/check/${userId}`).then((res) => setHasRaved(res.hasRaved)).catch(() => {});
   }, [userId, user]);
+
+  useEffect(() => {
+    if (!user || user.id === userId) return;
+    api.request<{ following: boolean }>(`/follows/${userId}`).then((res) => setFollowing(res.following)).catch(() => {});
+  }, [userId, user]);
+
+  async function handleFollow() {
+    if (!profile || followBusy) return;
+    setFollowBusy(true);
+    try {
+      const next = following ? await api.unfollow(userId) : await api.follow(userId);
+      setFollowing(next.following);
+      setProfile({ ...profile, follower_count: next.follower_count, following_count: next.following_count });
+    } catch (err) {
+      toast(errorText(err, `"Couldn't update the follow. Try again.`"));
+    } finally {
+      setFollowBusy(false);
+    }
+  }
 
   async function handleRave() {
     if (!profile || raving) return;
@@ -137,16 +160,27 @@ export default function UserProfilePage() {
         </div>
       </header>
 
+      <p className="muted" style={{ marginTop: '12px', fontSize: '14px' }}>
+        <span>{profile.follower_count} followers</span> · <span>{profile.following_count} following</span>
+      </p>
       {user && user.id !== userId && (
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center', marginTop: '20px' }}>
+          {user.verified || following ? (
+            <button className={following ? 'btn-secondary' : 'btn-primary'} onClick={handleFollow} disabled={followBusy} aria-pressed={following}>
+              {following ? 'Following' : 'Follow'}
+            </button>
+          ) : (
+            <Link href="/verify" className="btn-link">Verify your identity to follow</Link>
+          )}
         <button
           className={hasRaved ? 'btn-secondary' : 'btn-primary'}
-          style={{ marginTop: '20px' }}
           onClick={handleRave}
           disabled={raving}
           aria-pressed={hasRaved}
         >
           {hasRaved ? 'Raved. Undo' : 'Give a Rave'}
         </button>
+        </div>
       )}
 
       <hr className="divider" />

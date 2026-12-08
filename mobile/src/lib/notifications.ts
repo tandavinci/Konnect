@@ -98,6 +98,10 @@ export function routeForNotification(data: any): string | null {
     case 'TEAM_FORMED':
     case 'TEAM_MEMBER_ADDED':
       return teamId ? `/teams/${teamId}` : '/teams';
+    case 'NEW_FOLLOWER':
+      return d.follower_id ? `/user/${d.follower_id}` : '/notifications';
+    case 'POST_COMMENT_RECEIVED':
+      return '/(tabs)/feed';
     default:
       return d.type ? '/notifications' : null;
   }

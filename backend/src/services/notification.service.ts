@@ -21,7 +21,9 @@ export type NotificationType =
   | 'CREW_CALL_ACCEPTED'     // your application was accepted
   | 'CREW_CALL_REJECTED'     // your application was declined
   | 'TEAM_FORMED'            // you are on a newly formed team
-  | 'TEAM_MEMBER_ADDED';     // you were added to an existing team
+  | 'TEAM_MEMBER_ADDED'      // you were added to an existing team
+  | 'NEW_FOLLOWER'           // a verified member followed you
+  | 'POST_COMMENT_RECEIVED'; // someone commented on your post
 
 // Types that also go out as an Expo push so closed apps get the alert.
 const PUSH_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
@@ -31,6 +33,8 @@ const PUSH_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
   'CREW_CALL_REJECTED',
   'TEAM_FORMED',
   'TEAM_MEMBER_ADDED',
+  'NEW_FOLLOWER',
+  'POST_COMMENT_RECEIVED',
 ]);
 
 interface CreateNotificationParams {

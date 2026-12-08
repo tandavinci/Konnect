@@ -130,3 +130,13 @@ export async function eventually<T>(fn: () => Promise<T>, timeoutMs = 8000): Pro
     await new Promise((r) => setTimeout(r, 100));
   }
 }
+
+/** Mark a user as identity-verified straight in the database (no vendor involved). */
+export async function verifyUser(userId: string): Promise<void> {
+  await query(
+    `INSERT INTO identity_verifications (user_id, provider, provider_ref, status, consent_at, verified_at)
+     VALUES ($1, 'stub', 'test-' || uuid_generate_v4()::text, 'verified', NOW(), NOW())
+     ON CONFLICT DO NOTHING`,
+    [userId]
+  );
+}

@@ -19,7 +19,9 @@ router.get('/:userId', async (req, res, next) => {
               pc.craft_name AS primary_craft, pc.department AS primary_department,
               sc.craft_name AS secondary_craft, sc.department AS secondary_department,
               ul.home_city, ul.home_state,
-              EXISTS (SELECT 1 FROM identity_verifications iv WHERE iv.user_id = u.id AND iv.status = 'verified') AS verified
+              EXISTS (SELECT 1 FROM identity_verifications iv WHERE iv.user_id = u.id AND iv.status = 'verified') AS verified,
+              (SELECT COUNT(*)::int FROM follows f WHERE f.followee_id = u.id) AS follower_count,
+              (SELECT COUNT(*)::int FROM follows f WHERE f.follower_id = u.id) AS following_count
        FROM users u
        LEFT JOIN user_profiles up ON up.user_id = u.id
        LEFT JOIN crafts_taxonomy pc ON pc.id = up.primary_craft_id

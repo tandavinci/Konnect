@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
@@ -14,6 +14,9 @@ interface Profile {
   full_name: string;
   total_raves: number;
   account_tier: number;
+  verified: boolean;
+  follower_count: number;
+  following_count: number;
   bio: string | null;
   primary_craft: string | null;
   secondary_craft: string | null;
@@ -26,6 +29,9 @@ export default function UserProfileScreen() {
   const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
+  const router = useRouter();
+  const [following, setFollowing] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +41,7 @@ export default function UserProfileScreen() {
   useEffect(() => {
     loadProfile();
     checkRave();
+    api.getFollowState(id!).then((s) => setFollowing(s.following)).catch(() => {});
   }, [id]);
 
   async function loadProfile() {
@@ -74,6 +81,21 @@ export default function UserProfileScreen() {
     }
   }
 
+  async function handleFollow() {
+    if (!profile || followBusy) return;
+    setFollowBusy(true);
+    setActionError(null);
+    try {
+      const next = following ? await api.unfollow(id!) : await api.follow(id!);
+      setFollowing(next.following);
+      setProfile({ ...profile, follower_count: next.follower_count, following_count: next.following_count });
+    } catch (err: any) {
+      setActionError(errorText(err));
+    } finally {
+      setFollowBusy(false);
+    }
+  }
+
   const retry = () => { setLoading(true); loadProfile(); };
 
   if (loading) return <View style={styles.container}><ScreenHeader title="Profile" /><SkeletonRows count={3} /></View>;
@@ -94,10 +116,21 @@ export default function UserProfileScreen() {
     <ScrollView style={styles.container}>
       <ScreenHeader title={profile.full_name} />
       <View style={styles.section}>
-        <Text style={styles.name}>{profile.full_name}</Text>
+        <Text style={styles.name}>{profile.full_name}{profile.verified ? '  (Verified)' : ''}</Text>
         {crafts ? <Text style={styles.meta}>{crafts}</Text> : null}
         {place ? <Text style={styles.meta}>{place}</Text> : null}
         <Text style={styles.raves}>{profile.total_raves} Raves</Text>
+        <Text style={styles.meta}>{profile.follower_count} followers · {profile.following_count} following</Text>
+        {!isOwnProfile && (user?.verified || following) && (
+          <TouchableOpacity style={[styles.raveBtn, following && styles.raveBtnActive]} onPress={handleFollow} disabled={followBusy} activeOpacity={0.7}>
+            <Text style={[styles.raveBtnText, following && styles.raveBtnTextActive]}>{following ? 'Following' : 'Follow'}</Text>
+          </TouchableOpacity>
+        )}
+        {!isOwnProfile && !user?.verified && !following && (
+          <TouchableOpacity onPress={() => router.push('/verify')} style={{ marginTop: Spacing.lg }}>
+            <Text style={styles.meta}>Verify your identity to follow</Text>
+          </TouchableOpacity>
+        )}
         {!isOwnProfile && (
           <TouchableOpacity style={[styles.raveBtn, hasRaved && styles.raveBtnActive]} onPress={handleRave} activeOpacity={0.7}>
             <Text style={[styles.raveBtnText, hasRaved && styles.raveBtnTextActive]}>{hasRaved ? 'Raved' : 'Give a Rave'}</Text>

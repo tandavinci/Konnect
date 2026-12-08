@@ -134,6 +134,14 @@ function verificationStatus(userId: string) {
   };
 }
 
+// Follows: follower id -> set of followee ids.
+const demoFollows = new Map<string, Set<string>>();
+function followCounts(viewerId: string | null, userId: string) {
+  let follower_count = 0;
+  for (const set of demoFollows.values()) if (set.has(userId)) follower_count++;
+  return { following: viewerId ? !!demoFollows.get(viewerId)?.has(userId) : false, follower_count, following_count: demoFollows.get(userId)?.size ?? 0 };
+}
+
 // Same fields as the real GET /auth/me (authService.getMe).
 function meUser(u: any) {
   const craft = demoCrafts.find((c) => c.craft_name === u.primary_craft);
@@ -265,6 +273,31 @@ router.delete('/verification', (req: Request, res: Response) => {
   if (!user) return;
   const deleted = demoVerifications.delete(user.id) ? 1 : 0;
   res.json({ data: { deleted } });
+});
+
+// ===== FOLLOWS =====
+router.get('/follows/:userId', (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  res.json({ data: followCounts(user.id, req.params.userId) });
+});
+router.post('/follows/:userId', (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  if (!isVerified(user.id)) return res.status(403).json({ error: { code: 'IDENTITY_VERIFICATION_REQUIRED', message: 'Verify your identity to do this. It takes about two minutes.' } });
+  if (user.id === req.params.userId) return res.status(400).json({ error: { code: 'CANNOT_FOLLOW_SELF', message: 'You can\'t follow yourself.' } });
+  if (!demoUsers.some((u) => u.id === req.params.userId)) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'We couldn\'t find that person.' } });
+  const set = demoFollows.get(user.id) ?? new Set<string>();
+  set.add(req.params.userId);
+  demoFollows.set(user.id, set);
+  notify(req.params.userId, 'NEW_FOLLOWER', 'New follower', `${user.full_name} started following you.`, { follower_id: user.id });
+  res.json({ data: followCounts(user.id, req.params.userId) });
+});
+router.delete('/follows/:userId', (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  demoFollows.get(user.id)?.delete(req.params.userId);
+  res.json({ data: followCounts(user.id, req.params.userId) });
 });
 
 // ===== INTERESTS =====
@@ -445,6 +478,7 @@ router.get('/profiles/:userId', (req: Request, res: Response) => {
     primary_craft: user.primary_craft, primary_department: user.primary_department,
     secondary_craft: (user as any).secondary_craft ?? null, secondary_department: (user as any).secondary_department ?? null,
     home_city: user.home_city, home_state: user.home_state, verified: isVerified(user.id),
+    follower_count: followCounts(null, user.id).follower_count, following_count: followCounts(null, user.id).following_count,
   } });
 });
 

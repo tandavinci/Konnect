@@ -15,7 +15,9 @@ export type NotificationType =
   | 'CREW_CALL_ACCEPTED'
   | 'CREW_CALL_REJECTED'
   | 'TEAM_FORMED'
-  | 'TEAM_MEMBER_ADDED';
+  | 'TEAM_MEMBER_ADDED'
+  | 'NEW_FOLLOWER'
+  | 'POST_COMMENT_RECEIVED';
 
 export interface Notification {
   id: string;
@@ -34,6 +36,8 @@ const TYPE_LABEL: Partial<Record<NotificationType, string>> = {
   CREW_CALL_REJECTED: 'Application declined',
   TEAM_FORMED: 'Team formed',
   TEAM_MEMBER_ADDED: 'Added to a team',
+  NEW_FOLLOWER: 'New follower',
+  POST_COMMENT_RECEIVED: 'New comment',
 };
 
 // Where a notification leads, from the ids the backend puts in its data.
@@ -52,6 +56,10 @@ function hrefFor(n: Notification): string | null {
       const id = d.team_id || d.teamId;
       return id ? `/teams/${id}` : null;
     }
+    case 'NEW_FOLLOWER':
+      return d.follower_id ? `/profile/${d.follower_id}` : null;
+    case 'POST_COMMENT_RECEIVED':
+      return d.post_id ? `/feed?post=${d.post_id}` : null;
     default:
       return null;
   }
@@ -67,6 +75,8 @@ function iconFor(type?: NotificationType): IconName {
     case 'CREW_CALL_ACCEPTED':
     case 'CREW_CALL_REJECTED':
     case 'TEAM_FORMED':
+    case 'NEW_FOLLOWER':
+    case 'POST_COMMENT_RECEIVED':
     case 'TEAM_MEMBER_ADDED': return 'users';
     default: return 'bell';
   }

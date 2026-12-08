@@ -20,7 +20,9 @@ export type NotificationType =
   | 'CREW_CALL_ACCEPTED'
   | 'CREW_CALL_REJECTED'
   | 'TEAM_FORMED'
-  | 'TEAM_MEMBER_ADDED';
+  | 'TEAM_MEMBER_ADDED'
+  | 'NEW_FOLLOWER'
+  | 'POST_COMMENT_RECEIVED';
 
 interface Notification {
   id: string;
@@ -42,7 +44,9 @@ function iconFor(type: NotificationType): keyof typeof Ionicons.glyphMap {
     case 'CREW_CALL_ACCEPTED': return 'checkmark-circle-outline';
     case 'CREW_CALL_REJECTED': return 'close-circle-outline';
     case 'TEAM_FORMED':
-    case 'TEAM_MEMBER_ADDED': return 'people-outline';
+    case 'TEAM_MEMBER_ADDED':
+    case 'NEW_FOLLOWER': return 'people-outline';
+    case 'POST_COMMENT_RECEIVED': return 'chatbubble-outline';
     default: return 'notifications-outline';
   }
 }

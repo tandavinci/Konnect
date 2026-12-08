@@ -94,6 +94,13 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   await keep('verification_complete', send('post', '/verification/stub/complete', dir, {}));
   await keep('err_verification_again', send('post', '/verification/start', dir, { consent: true }));
   await keep('me_verified', send('get', '/auth/me', dir));
+  const dopId = (dopLogin.body.data.user as { id: string }).id;
+  await keep('err_follow_unverified', send('post', `/follows/${loginD.data.user.id}`, dop));
+  await keep('err_follow_self', send('post', `/follows/${loginD.data.user.id}`, dir));
+  await keep('follow', send('post', `/follows/${dopId}`, dir));
+  await keep('follow_state', send('get', `/follows/${dopId}`, dir));
+  await keep('profile_after_follow', send('get', `/profiles/${dopId}`));
+  await keep('unfollow', send('delete', `/follows/${dopId}`, dir));
   await keep('profile_update', send('put', '/profiles/me', dir, { bio: 'Directs shorts out of Mumbai.', primary_craft_id: world.craftId }));
   await keep('profile_get', send('get', `/profiles/${loginD.data.user.id}`));
 
