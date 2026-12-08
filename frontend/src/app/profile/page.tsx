@@ -91,7 +91,7 @@ export default function ProfilePage() {
       <section aria-labelledby="stats-heading" style={{ display: 'flex', gap: '48px', flexWrap: 'wrap' }}>
         <h2 id="stats-heading" style={{ position: 'absolute', left: '-9999px' }}>Account</h2>
         <div>
-          <p className="big-number" style={{ color: 'var(--brass)' }}>{user.total_raves}</p>
+          <p className="big-number">{user.total_raves}</p>
           <p className="muted" style={{ fontSize: '13px', marginTop: '4px' }}>Raves</p>
         </div>
         <div>

@@ -1,24 +1,98 @@
+/* Colours come from design/tokens.json (checked by npm run check:contrast). Edit colours and fonts here and in layout.tsx only.
+   Light is the default. Dark follows the system unless data-theme is set to light or dark. */
 :root {
-  /* Darkroom palette. Edit colors and fonts here and in layout.tsx only. */
-  --background: #14110F;
-  --surface: #1C1815;
-  --surface-light: #1C1815;
-  --border: #2E2822;
-  --text-primary: #F2EBDD;
-  --text-secondary: #A39A8B;
-  --primary: #C8553D;
-  --primary-dark: #B24A34;
-  --on-primary: #14110F;
-  --brass: #C9A45C;
-  --success: #7A9A6B;
-  --warning: #C9A45C;
-  --error: #D4604A;
-  --secondary: #C8553D;
-  --font-display: var(--font-fraunces), Georgia, 'Times New Roman', serif;
+  color-scheme: light;
+  --bg: #FAF9F5;
+  --surface: #FFFFFF;
+  --surface-2: #F3F1EA;
+  --border: #E5E3DC;
+  --border-strong: #8E8B80;
+  --primary: #FE5000;
+  --primary-hover: #E94800;
+  --on-primary: #000000;
+  --navy: #13294B;
+  --navy-tint: rgba(19,41,75,0.08);
+  --on-navy: #FFFFFF;
+  --amber: #FF9E1B;
+  --on-amber: #0A0A0C;
+  --text: #0A0A0C;
+  --text-muted: #686A73;
+  --link: #13294B;
+  --success: #1B7F3B;
+  --warning: #8A5A00;
+  --error: #C62828;
+  --scrim: rgba(10,10,12,0.5);  --font-display: var(--font-fraunces), Georgia, 'Times New Roman', serif;
   --font-ui: var(--font-instrument), system-ui, -apple-system, 'Segoe UI', sans-serif;
   --radius: 3px;
 }
-
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #0D0D0F;
+  --surface-2: #18181B;
+  --border: #222326;
+  --border-strong: #62646C;
+  --primary: #FE5000;
+  --primary-hover: #E94800;
+  --on-primary: #000000;
+  --navy: #13294B;
+  --navy-tint: rgba(19,41,75,0.5);
+  --on-navy: #F7F6F2;
+  --amber: #FF9E1B;
+  --on-amber: #0A0A0C;
+  --text: #F7F6F2;
+  --text-muted: #8E9099;
+  --link: #FE5000;
+  --success: #4ADE80;
+  --warning: #FF9E1B;
+  --error: #FF6B6B;
+  --scrim: rgba(0,0,0,0.7);  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #0D0D0F;
+  --surface-2: #18181B;
+  --border: #222326;
+  --border-strong: #62646C;
+  --primary: #FE5000;
+  --primary-hover: #E94800;
+  --on-primary: #000000;
+  --navy: #13294B;
+  --navy-tint: rgba(19,41,75,0.5);
+  --on-navy: #F7F6F2;
+  --amber: #FF9E1B;
+  --on-amber: #0A0A0C;
+  --text: #F7F6F2;
+  --text-muted: #8E9099;
+  --link: #FE5000;
+  --success: #4ADE80;
+  --warning: #FF9E1B;
+  --error: #FF6B6B;
+  --scrim: rgba(0,0,0,0.7);}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #FAF9F5;
+  --surface: #FFFFFF;
+  --surface-2: #F3F1EA;
+  --border: #E5E3DC;
+  --border-strong: #8E8B80;
+  --primary: #FE5000;
+  --primary-hover: #E94800;
+  --on-primary: #000000;
+  --navy: #13294B;
+  --navy-tint: rgba(19,41,75,0.08);
+  --on-navy: #FFFFFF;
+  --amber: #FF9E1B;
+  --on-amber: #0A0A0C;
+  --text: #0A0A0C;
+  --text-muted: #686A73;
+  --link: #13294B;
+  --success: #1B7F3B;
+  --warning: #8A5A00;
+  --error: #C62828;
+  --scrim: rgba(10,10,12,0.5);}
 * {
   box-sizing: border-box;
   margin: 0;
@@ -27,8 +101,8 @@
 
 html, body {
   font-family: var(--font-ui);
-  background-color: var(--background);
-  color: var(--text-primary);
+  background-color: var(--bg);
+  color: var(--text);
   min-height: 100vh;
   line-height: 1.5;
 }
@@ -44,7 +118,7 @@ h2 { font-size: 1.4rem; }
 h3 { font-size: 1.1rem; }
 
 a {
-  color: var(--text-primary);
+  color: var(--text);
   text-decoration: underline;
   text-decoration-color: var(--border);
   text-underline-offset: 3px;
@@ -56,7 +130,7 @@ a:hover {
 }
 
 :focus-visible {
-  outline: 2px solid var(--text-primary);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
@@ -82,23 +156,23 @@ button:disabled {
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--primary-dark);
+  background: var(--primary-hover);
 }
 
 .btn-secondary {
   background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  border-color: var(--text-secondary);
+  border-color: var(--text-muted);
 }
 
 .btn-link {
   background: none;
   padding: 0;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font-weight: 500;
   text-decoration: underline;
   text-decoration-color: var(--border);
@@ -106,10 +180,10 @@ button:disabled {
 }
 
 .btn-link:hover {
-  color: var(--text-primary);
+  color: var(--text);
 }
 
-.muted { color: var(--text-secondary); }
+.muted { color: var(--text-muted); }
 
 /* Cards are only for modals, menus, inputs and the apply panel. */
 .card {
@@ -150,11 +224,11 @@ button.row:hover {
   flex-wrap: wrap;
   gap: 4px 14px;
   font-size: 13px;
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 
 .meta .rave-count {
-  color: var(--brass);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -165,13 +239,13 @@ button.row:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   text-decoration: none;
 }
 
 a.tag:hover {
-  border-color: var(--text-secondary);
-  color: var(--text-primary);
+  border-color: var(--text-muted);
+  color: var(--text);
 }
 
 .badge {
@@ -183,12 +257,13 @@ a.tag:hover {
   font-size: 12px;
   font-weight: 500;
   border: 1px solid var(--border);
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 
 .badge-rave {
-  color: var(--brass);
-  border-color: var(--brass);
+  background: var(--amber);
+  color: var(--on-amber);
+  border-color: var(--amber);
 }
 
 .big-number {
@@ -200,10 +275,10 @@ a.tag:hover {
 
 input, textarea, select {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   padding: 11px 14px;
-  color: var(--text-primary);
+  color: var(--text);
   font-family: var(--font-ui);
   font-size: 14px;
   width: 100%;
@@ -211,16 +286,16 @@ input, textarea, select {
 }
 
 input::placeholder, textarea::placeholder {
-  color: var(--text-secondary);
+  color: var(--text-muted);
   opacity: 0.7;
 }
 
 input:hover, textarea:hover, select:hover {
-  border-color: var(--text-secondary);
+  border-color: var(--text-muted);
 }
 
 input:focus-visible, textarea:focus-visible, select:focus-visible {
-  outline: 2px solid var(--text-primary);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
@@ -228,7 +303,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   display: block;
   margin-bottom: 6px;
   font-size: 13px;
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 
 .field-error {
@@ -256,7 +331,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 
 .page-head p {
-  color: var(--text-secondary);
+  color: var(--text-muted);
   margin-top: 4px;
 }
 
@@ -268,14 +343,14 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 
 .segmented button {
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   border-radius: 0;
   padding: 8px 14px;
 }
 
 .segmented button[aria-pressed="true"] {
-  background: var(--text-primary);
-  color: var(--background);
+  background: var(--text);
+  color: var(--bg);
 }
 
 /* Loading skeleton: opacity pulse only */
@@ -295,7 +370,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   position: sticky;
   top: 0;
   z-index: 100;
-  background: var(--background);
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
 
@@ -314,7 +389,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   font-size: 1.5rem;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--text-primary);
+  color: var(--text);
   text-decoration: none;
   flex-shrink: 0;
 }
@@ -333,17 +408,17 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   padding: 6px 12px;
   font-size: 14px;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   text-decoration: none;
   border-bottom: 2px solid transparent;
 }
 
 .nav-link:hover {
-  color: var(--text-primary);
+  color: var(--text);
 }
 
 .nav-link-active {
-  color: var(--text-primary);
+  color: var(--text);
   border-bottom-color: var(--primary);
 }
 
@@ -371,12 +446,12 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   align-items: center;
   justify-content: center;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   padding: 8px;
 }
 
 .icon-btn:hover {
-  color: var(--text-primary);
+  color: var(--text);
 }
 
 .icon-btn .count {
@@ -418,7 +493,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   width: 100%;
   text-align: left;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--text);
   padding: 9px 14px;
   border-radius: 0;
   font-size: 14px;
@@ -439,7 +514,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   border-radius: var(--radius);
   font-size: 11px;
   text-align: center;
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 
 @media (max-width: 768px) {
@@ -453,7 +528,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   position: fixed;
   inset: 0;
   z-index: 300;
-  background: rgba(20, 17, 15, 0.6);
+  background: var(--scrim);
   opacity: 0;
   pointer-events: none;
   transition: opacity 200ms ease;
@@ -507,7 +582,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 
 .notif-row .icon {
-  color: var(--text-secondary);
+  color: var(--text-muted);
   margin-top: 2px;
 }
 
@@ -520,7 +595,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   position: fixed;
   inset: 0;
   z-index: 400;
-  background: rgba(20, 17, 15, 0.7);
+  background: var(--scrim);
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -561,7 +636,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   width: 100%;
   padding: 10px 18px;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--text);
   border-radius: 0;
   font-weight: 500;
   text-align: left;
@@ -581,7 +656,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   padding: 10px 18px;
   border-top: 1px solid var(--border);
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 
 @keyframes fade-in {
@@ -662,4 +737,46 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   .team-layout {
     grid-template-columns: 1fr !important;
   }
+}
+
+/* Theme toggle: System, Light, Dark */
+.theme-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.theme-toggle button,
+.user-menu-panel .theme-toggle button {
+  display: inline-block;
+  width: auto;
+  padding: 5px 10px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+.theme-toggle button + button {
+  border-left: 1px solid var(--border-strong);
+}
+.theme-toggle button[aria-pressed='true'],
+.user-menu-panel .theme-toggle button[aria-pressed='true'] {
+  background: var(--navy);
+  color: var(--on-navy);
+}
+.user-menu-theme {
+  padding: 8px 14px 6px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+.user-menu-theme .field-label {
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+.auth-theme {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
 }

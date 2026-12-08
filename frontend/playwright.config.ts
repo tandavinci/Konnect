@@ -23,7 +23,11 @@ export default defineConfig({
     // Set PW_CHANNEL=msedge to use an installed Edge instead of the downloaded Chromium.
     channel: process.env.PW_CHANNEL || undefined,
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // The whole suite runs once per colour scheme.
+  projects: [
+    { name: 'chromium-light', use: { ...devices['Desktop Chrome'], colorScheme: 'light' } },
+    { name: 'chromium-dark', use: { ...devices['Desktop Chrome'], colorScheme: 'dark' } },
+  ],
   webServer: {
     // Needs `npx next build` first, with NEXT_PUBLIC_API_URL set.
     command: `npx next start -p ${port}`,

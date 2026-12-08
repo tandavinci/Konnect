@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
+import ThemeToggle from './ThemeToggle';
 
 export default function UserMenu() {
   const { user, logout } = useAuth();
@@ -49,6 +50,10 @@ export default function UserMenu() {
           <Link href="/profile/edit" role="menuitem" onClick={() => setOpen(false)}>Skills, gear, dates</Link>
           <Link href="/applications" role="menuitem" onClick={() => setOpen(false)}>My applications</Link>
           <button role="menuitem" onClick={() => { setOpen(false); logout(); }}>Log out</button>
+          <div className="user-menu-theme">
+            <p className="field-label">Theme</p>
+            <ThemeToggle />
+          </div>
         </div>
       )}
     </div>

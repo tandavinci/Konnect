@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { useTheme } from '@/context/ThemeContext';
 import Icon, { IconName } from './Icon';
 import { useHotkeys } from './useHotkeys';
 
@@ -42,6 +43,7 @@ const GO_KEYS: Record<string, string> = {
 
 export default function CommandMenu() {
   const { user, logout } = useAuth();
+  const { preference, setPreference } = useTheme();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'commands' | 'help'>('commands');
@@ -66,11 +68,20 @@ export default function CommandMenu() {
 
   const commands: Command[] = useMemo(() => {
     const go = (path: string) => () => router.push(path);
+    const nextTheme = { system: 'light', light: 'dark', dark: 'system' } as const;
+    const themeCommand: Command = {
+      id: 'theme',
+      label: 'Theme: toggle',
+      icon: 'check',
+      hint: `now ${preference}`,
+      run: () => setPreference(nextTheme[preference]),
+    };
     if (!user) {
       return [
         { id: 'home', label: 'Go to Home', icon: 'home', run: go('/') },
         { id: 'login', label: 'Log in', icon: 'user', run: go('/auth/login') },
         { id: 'register', label: 'Create an account', icon: 'plus', run: go('/auth/register') },
+        themeCommand,
         { id: 'help', label: 'Keyboard shortcuts', icon: 'keyboard', hint: '?', run: () => setMode('help') },
       ];
     }
@@ -93,10 +104,11 @@ export default function CommandMenu() {
       { id: 'post', label: 'Post a job', icon: 'plus', run: go('/jobs?new=1') },
       { id: 'post-call', label: 'Post a crew call', icon: 'plus', run: go('/crewcalls/new') },
       { id: 'edit-profile', label: 'Edit profile', icon: 'user', run: go('/profile/edit') },
+      themeCommand,
       { id: 'help', label: 'Keyboard shortcuts', icon: 'keyboard', hint: '?', run: () => setMode('help') },
       { id: 'logout', label: 'Log out', icon: 'logout', run: () => { logout(); router.push('/'); } },
     ];
-  }, [user, router, logout]);
+  }, [user, router, logout, preference, setPreference]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

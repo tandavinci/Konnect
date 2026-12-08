@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import ThemeToggle from '@/components/ThemeToggle';
 import { errorText } from '@/lib/errors';
 
 export default function LoginPage() {
@@ -30,6 +31,7 @@ export default function LoginPage() {
 
   return (
     <div className="container" style={{ maxWidth: '400px', padding: '72px 20px' }}>
+      <div className="auth-theme"><ThemeToggle /></div>
       <Link href="/" className="nav-logo" style={{ display: 'inline-block', marginBottom: '32px' }}>Konnect</Link>
       <h1 style={{ marginBottom: '8px' }}>Log in</h1>
       <p className="muted" style={{ marginBottom: '28px' }}>Demo: dop@demo.com / demo123456</p>

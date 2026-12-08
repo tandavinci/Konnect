@@ -206,6 +206,8 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/konnect
       REDIS_URL: redis://localhost:6379
       CORS_ORIGIN: http://localhost:3000
+      # The suite runs once per colour scheme, which is more than the default 100 requests per 15 minutes from one IP.
+      RATE_LIMIT_MAX_REQUESTS: '1000'
       NEXT_PUBLIC_API_URL: http://localhost:4000
       NEXT_PUBLIC_WS_URL: http://localhost:4000
     steps:

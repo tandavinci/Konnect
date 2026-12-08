@@ -228,6 +228,14 @@ class ApiClient {
     return this.request('/auth/me');
   }
 
+  // Settings
+  async getSettings() {
+    return this.request('/settings');
+  }
+  async updateSettings(patch: { intent?: string; theme?: string; tracking_consent?: boolean }) {
+    return this.request('/settings', { method: 'PUT', body: patch });
+  }
+
   // Raves
   async giveRave(receiverId: string, context?: string) {
     return this.request(`/raves/${receiverId}`, {

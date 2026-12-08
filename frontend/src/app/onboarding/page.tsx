@@ -86,7 +86,7 @@ function Onboarding() {
 
   return (
     <div className="container page" style={{ maxWidth: '620px' }}>
-      <p className="meta" style={{ color: 'var(--brass)', fontWeight: 600, letterSpacing: '0.06em' }}>STEP {step + 1} OF {STEPS.length}</p>
+      <p className="meta" style={{ color: 'var(--link)', fontWeight: 600, letterSpacing: '0.06em' }}>STEP {step + 1} OF {STEPS.length}</p>
       <h1 style={{ marginTop: '4px', marginBottom: '24px' }}>{STEPS[step]}</h1>
 
       {loading ? (
