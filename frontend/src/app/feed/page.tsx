@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { SkeletonRows } from '@/components/Skeleton';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
+import InterestsNudge from '@/components/InterestsNudge';
 
 interface FeedItem {
   id: string;
@@ -52,6 +53,7 @@ export default function FeedPage() {
           <p>Filmmakers whose work is getting Raves right now.</p>
         </div>
       </header>
+      <InterestsNudge />
 
       {loading ? (
         <SkeletonRows count={5} label="Loading feed" />

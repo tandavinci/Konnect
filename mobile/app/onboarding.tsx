@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, StyleSheet, Platform } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Platform, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { api } from '../src/lib/api';
@@ -11,8 +11,15 @@ import { ErrorState, errorText } from '../src/components/ErrorState';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 import { CraftPicker, CraftsByDepartment, craftName } from '../src/components/CraftPicker';
 import { Button, Field, Toggle } from '../src/components/form';
+import { InterestChips } from '../src/components/InterestChips';
 
-const STEPS = ['Your craft', 'Home base', 'Nearby calls'];
+const STEPS = ['What brings you here', 'Your craft', 'Your interests', 'Home base', 'Nearby calls'];
+const INTENTS = [
+  { value: 'crew', label: 'Find work', help: 'Show me crew calls, jobs and people hiring in my craft.' },
+  { value: 'recruiter', label: 'Find crew', help: 'Show me talent for the calls and jobs I post.' },
+  { value: 'both', label: 'Both', help: 'I hire and I get hired.' },
+] as const;
+type Intent = (typeof INTENTS)[number]['value'];
 
 export default function OnboardingScreen() {
   const styles = useStyles();
@@ -22,6 +29,9 @@ export default function OnboardingScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [step, setStep] = useState(0);
+  const [intent, setIntent] = useState<Intent>(user?.settings?.intent ?? 'both');
+  const [interestIds, setInterestIds] = useState<number[]>([]);
+  const alreadyPicked = !!user?.settings?.interests_completed_at;
   const [primary, setPrimary] = useState<number | null>(null);
   const [secondary, setSecondary] = useState<number | null>(null);
   const [city, setCity] = useState(user?.home_city || '');
@@ -42,17 +52,25 @@ export default function OnboardingScreen() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { api.getMyInterests().then((mine) => setInterestIds(mine.map((i) => i.id))).catch(() => {}); }, []);
 
   const header = <ScreenHeader title="Set up your profile" />;
   if (loading) return <View style={styles.container}>{header}<SkeletonRows count={4} /></View>;
   if (loadError || !crafts) return <View style={styles.container}>{header}<ErrorState message={loadError || undefined} onRetry={load} /></View>;
 
   const needsPlace = !city.trim() || !state.trim();
+  // Leaving early still counts as a skip, so the picker does not come back on every screen.
+  async function leave() {
+    if (!alreadyPicked && interestIds.length < 3) { try { await api.skipInterests(); await refreshUser(); } catch {} }
+    router.replace('/(tabs)/feed');
+  }
 
   async function finish() {
     setSaving(true);
     setSaveError(null);
     try {
+      await api.updateSettings({ intent });
+      if (interestIds.length >= 3) await api.setMyInterests(interestIds);
       await api.updateMyProfile({
         ...(primary != null ? { primary_craft_id: primary } : {}),
         secondary_craft_id: secondary,
@@ -89,13 +107,34 @@ export default function OnboardingScreen() {
 
         {step === 0 && (
           <>
+            <Text style={styles.help}>This sets what your feed leads with. You can change it later.</Text>
+            {INTENTS.map((o) => (
+              <TouchableOpacity key={o.value} style={styles.intentRow} onPress={() => setIntent(o.value)} accessibilityRole="radio" accessibilityState={{ selected: intent === o.value }}>
+                <View style={[styles.radio, intent === o.value && styles.radioOn]} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.intentLabel}>{o.label}</Text>
+                  <Text style={styles.intentHelp}>{o.help}</Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </>
+        )}
+        {step === 1 && (
+          <>
             <Text style={styles.help}>Producers match crew calls to your craft. Pick the one you get hired for most.</Text>
             <CraftPicker label="Primary craft" crafts={crafts} value={primary} onChange={setPrimary} />
             <CraftPicker label="Second craft (optional)" crafts={crafts} value={secondary} onChange={setSecondary} allowNone />
           </>
         )}
 
-        {step === 1 && (
+        {step === 2 && (
+          <>
+            <Text style={styles.help}>Pick 3 to 10. Your feed starts from these. Add skills later in Edit profile so we can match calls.</Text>
+            <InterestChips selected={interestIds} onChange={setInterestIds} />
+            <Button title="Skip for now" kind="plain" onPress={async () => { try { if (!alreadyPicked) await api.skipInterests(); } catch {} setStep(3); }} />
+          </>
+        )}
+        {step === 3 && (
           <>
             <Text style={styles.help}>Your home base decides which crew calls reach you when you are not sharing live location.</Text>
             <Field label="City" value={city} onChangeText={setCity} placeholder="Mumbai" autoCapitalize="words" />
@@ -103,7 +142,7 @@ export default function OnboardingScreen() {
           </>
         )}
 
-        {step === 2 && (
+        {step === 4 && (
           <>
             <Text style={styles.help}>Share live location to get crew calls near where you are today. You can turn it off any time in Edit profile.</Text>
             <Toggle
@@ -128,7 +167,7 @@ export default function OnboardingScreen() {
               <Button
                 title="Next"
                 onPress={() => setStep(step + 1)}
-                disabled={(step === 0 && primary == null) || (step === 1 && needsPlace)}
+                disabled={(step === 1 && primary == null) || (step === 2 && interestIds.length < 3) || (step === 3 && needsPlace)}
               />
             ) : (
               <Button title="Finish" onPress={finish} busy={saving} disabled={needsPlace} />
@@ -136,7 +175,7 @@ export default function OnboardingScreen() {
           </View>
         </View>
         <View style={{ marginTop: Spacing.md }}>
-          <Button title="Skip for now" kind="plain" onPress={() => router.replace('/(tabs)/feed')} />
+          <Button title="Skip for now" kind="plain" onPress={leave} />
         </View>
       </ScrollView>
     </View>
@@ -152,5 +191,10 @@ const useStyles = makeStyles((c) => ({
   summary: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border, marginTop: Spacing.lg, paddingTop: Spacing.lg },
   summaryLine: { fontFamily: Fonts.uiMedium, fontSize: FontSize.md, color: c.text, marginBottom: Spacing.xs },
   error: { fontFamily: Fonts.ui, color: c.error, fontSize: FontSize.sm, marginBottom: Spacing.md },
+  intentRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: Spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: c.borderStrong, marginRight: Spacing.md, marginTop: 2 },
+  radioOn: { borderColor: c.navy, backgroundColor: c.navy },
+  intentLabel: { fontFamily: Fonts.uiBold, fontSize: FontSize.md, color: c.text },
+  intentHelp: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
   actions: { flexDirection: 'row', marginTop: Spacing.lg },
 }));

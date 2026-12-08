@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Tabs, Redirect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { View, Text, TouchableOpacity } from 'react-native';
-import { useAuth } from '../../src/context/AuthContext';
+import { useAuth, needsInterestPicker } from '../../src/context/AuthContext';
 import { api } from '../../src/lib/api';
 import { subscribeSocket } from '../../src/lib/socket';
 import { showLocalNotification } from '../../src/lib/notifications';
@@ -81,6 +81,9 @@ export default function TabsLayout() {
 
   if (!user) {
     return <Redirect href="/(auth)/login" />;
+  }
+  if (needsInterestPicker(user)) {
+    return <Redirect href="/onboarding" />;
   }
 
   return (

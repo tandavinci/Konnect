@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api } from '@/lib/api';
+import { api, UserSettings } from '@/lib/api';
 import { connectSocket, disconnectSocket } from '@/lib/socket';
 
 interface User {
@@ -13,6 +13,8 @@ interface User {
   primary_craft?: string;
   home_city?: string;
   headshot_url?: string;
+  verified?: boolean;
+  settings?: UserSettings;
 }
 
 interface AuthContextType {
@@ -71,14 +73,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const result = await api.login(email, password);
     localStorage.setItem('access_token', result.access_token);
     localStorage.setItem('refresh_token', result.refresh_token);
-    setUser(result.user);
+    setUser(await api.getMe());
   };
 
   const register = async (email: string, password: string, fullName: string) => {
     const result = await api.register(email, password, fullName);
     localStorage.setItem('access_token', result.access_token);
     localStorage.setItem('refresh_token', result.refresh_token);
-    setUser(result.user);
+    setUser(await api.getMe());
   };
 
   const logout = () => {

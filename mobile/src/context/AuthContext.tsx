@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api } from '../lib/api';
+import { api, UserSettings } from '../lib/api';
 import { setTokens, clearTokens, getAccessToken } from '../lib/storage';
 import { connectSocket, disconnectSocket } from '../lib/socket';
 import { registerPushTokenWithBackend, unregisterPushTokenFromBackend } from '../lib/notifications';
@@ -16,6 +16,14 @@ export interface User {
   home_state?: string;
   headshot_url?: string;
   bio?: string;
+  verified?: boolean;
+  settings?: UserSettings;
+}
+
+/** First login: neither picked nor skipped the interest picker yet. */
+export function needsInterestPicker(user: User | null): boolean {
+  const s = user?.settings;
+  return !!s && !s.interests_completed_at && !s.interests_skipped_at;
 }
 
 interface AuthContextType {
@@ -67,7 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (email: string, password: string) => {
     const result = await api.login(email, password);
     await setTokens(result.access_token, result.refresh_token);
-    setUser(result.user);
+    setUser(await api.getMe());
     try { await connectSocket(); } catch {}
     registerPushTokenWithBackend();
   };
@@ -75,7 +83,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const register = async (email: string, password: string, fullName: string) => {
     const result = await api.register(email, password, fullName);
     await setTokens(result.access_token, result.refresh_token);
-    setUser(result.user);
+    setUser(await api.getMe());
     try { await connectSocket(); } catch {}
     registerPushTokenWithBackend();
   };

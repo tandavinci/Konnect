@@ -84,6 +84,16 @@ export interface CrewCallApplication {
   poster_name?: string;
 }
 
+export interface Interest { id: number; slug: string; label: string; kind: 'craft' | 'genre' | 'topic' | 'format'; craft_id: number | null }
+export interface UserSettings {
+  intent: 'crew' | 'recruiter' | 'both';
+  theme: 'system' | 'light' | 'dark';
+  interests_completed_at: string | null;
+  interests_skipped_at: string | null;
+  tracking_consent: boolean;
+  tracking_consent_at: string | null;
+  updated_at: string;
+}
 export interface Skill { id: string; skill_name: string; category: 'technical' | 'software' | 'specialty' | 'general' }
 export interface Equipment {
   id: string;
@@ -268,6 +278,22 @@ class ApiClient {
 
   async updateSettings(patch: { intent?: string; theme?: string; tracking_consent?: boolean }) {
     return this.request('/settings', { method: 'PUT', body: patch });
+  }
+
+  async getInterests() {
+    return this.request<Interest[]>('/interests');
+  }
+
+  async getMyInterests() {
+    return this.request<Interest[]>('/interests/me');
+  }
+
+  async setMyInterests(interestIds: number[]) {
+    return this.request<{ interests: Interest[]; settings: UserSettings }>('/interests/me', { method: 'PUT', body: { interest_ids: interestIds } });
+  }
+
+  async skipInterests() {
+    return this.request<UserSettings>('/interests/skip', { method: 'POST' });
   }
 
   async getMe() {

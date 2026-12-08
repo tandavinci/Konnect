@@ -1,5 +1,5 @@
 import { Redirect } from 'expo-router';
-import { useAuth } from '../src/context/AuthContext';
+import { useAuth, needsInterestPicker } from '../src/context/AuthContext';
 import { SkeletonRows } from '../src/components/Skeleton';
 
 export default function Index() {
@@ -9,6 +9,9 @@ export default function Index() {
     return <SkeletonRows />;
   }
 
+  if (user && needsInterestPicker(user)) {
+    return <Redirect href="/onboarding" />;
+  }
   if (user) {
     return <Redirect href="/(tabs)/feed" />;
   }

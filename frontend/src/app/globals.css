@@ -784,3 +784,35 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   justify-content: flex-end;
   margin-bottom: 12px;
 }
+
+/* Toggle chip: interest and tag pickers. Selected state uses navy, never orange text. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font-size: 14px;
+  cursor: pointer;
+}
+.chip:hover:not(:disabled) { border-color: var(--text); }
+.chip[aria-pressed="true"] {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--on-navy);
+}
+.chip:disabled { opacity: 0.45; cursor: not-allowed; }
+.chip-group { display: flex; flex-wrap: wrap; gap: 8px; }
+.banner {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+  font-size: 14px;
+}

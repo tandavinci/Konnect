@@ -8,8 +8,14 @@ import { SkeletonRows } from '@/components/Skeleton';
 import ErrorState from '@/components/ErrorState';
 import RequireAuth from '@/components/RequireAuth';
 import CraftSelect, { craftLabel, useCrafts } from '@/components/CraftSelect';
+import InterestChips from '@/components/InterestChips';
 
-const STEPS = ['Your craft', 'Home base', 'Nearby calls'];
+const STEPS = ['What brings you here', 'Your craft', 'Your interests', 'Home base', 'Nearby calls'];
+const INTENTS: { value: 'crew' | 'recruiter' | 'both'; label: string; help: string }[] = [
+  { value: 'crew', label: 'Find work', help: 'Show me crew calls, jobs and people hiring in my craft.' },
+  { value: 'recruiter', label: 'Find crew', help: 'Show me talent for the calls and jobs I post.' },
+  { value: 'both', label: 'Both', help: 'I hire and I get hired.' },
+];
 
 export default function OnboardingPage() {
   return (
@@ -24,6 +30,9 @@ function Onboarding() {
   const { refreshUser } = useAuth();
   const { departments, loading, error, reload } = useCrafts();
   const [step, setStep] = useState(0);
+  const [intent, setIntent] = useState<'crew' | 'recruiter' | 'both'>('both');
+  const [interestIds, setInterestIds] = useState<number[]>([]);
+  const [alreadyPicked, setAlreadyPicked] = useState(false);
   const [primary, setPrimary] = useState<number | null>(null);
   const [secondary, setSecondary] = useState<number | null>(null);
   const [city, setCity] = useState('');
@@ -40,7 +49,10 @@ function Onboarding() {
       if (me.secondary_craft_id) setSecondary(me.secondary_craft_id);
       if (me.home_city) setCity(me.home_city);
       if (me.home_state) setState(me.home_state);
+      if (me.settings?.intent) setIntent(me.settings.intent);
+      setAlreadyPicked(!!me.settings?.interests_completed_at);
     }).catch(() => {});
+    api.getMyInterests().then((mine) => setInterestIds(mine.map((i) => i.id))).catch(() => {});
   }, []);
 
   const needsPlace = !city.trim() || !state.trim();
@@ -50,6 +62,8 @@ function Onboarding() {
     setSaveError('');
     setNotice('');
     try {
+      await api.updateSettings({ intent });
+      if (interestIds.length >= 3) await api.setMyInterests(interestIds);
       await api.updateMyProfile({
         ...(primary != null ? { primary_craft_id: primary } : {}),
         secondary_craft_id: secondary,
@@ -84,6 +98,12 @@ function Onboarding() {
     }
   }
 
+  // Leaving early still counts as a skip, so the picker does not come back on every page.
+  async function leave() {
+    if (!alreadyPicked && interestIds.length < 3) { try { await api.skipInterests(); await refreshUser(); } catch { /* the nudge will ask again */ } }
+    router.push('/crewcalls');
+  }
+
   return (
     <div className="container page" style={{ maxWidth: '620px' }}>
       <p className="meta" style={{ color: 'var(--link)', fontWeight: 600, letterSpacing: '0.06em' }}>STEP {step + 1} OF {STEPS.length}</p>
@@ -103,13 +123,33 @@ function Onboarding() {
           style={{ display: 'grid', gap: '18px' }}
         >
           {step === 0 && (
+            <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: '10px' }}>
+              <legend className="muted" style={{ marginBottom: '10px' }}>This sets what your feed leads with. You can change it later in Edit profile.</legend>
+              {INTENTS.map((o) => (
+                <label key={o.value} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '12px 0', borderTop: '1px solid var(--border)', cursor: 'pointer' }}>
+                  <input type="radio" name="intent" value={o.value} checked={intent === o.value} onChange={() => setIntent(o.value)} style={{ width: 'auto', marginTop: '4px' }} />
+                  <span style={{ fontWeight: 600 }}>{o.label}<span className="muted" style={{ display: 'block', fontWeight: 400, fontSize: '14px' }}>{o.help}</span></span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {step === 1 && (
             <>
               <p className="muted">Producers match crew calls to your craft. Pick the one you get hired for most.</p>
               <CraftSelect id="ob-primary" label="Primary craft" departments={departments} value={primary} onChange={setPrimary} />
               <CraftSelect id="ob-secondary" label="Second craft (optional)" departments={departments} value={secondary} onChange={setSecondary} emptyLabel="None" />
             </>
           )}
-          {step === 1 && (
+          {step === 2 && (
+            <>
+              <p className="muted">Pick 3 to 10. Your feed starts from these. Add skills later so we can match calls: <a href="/profile/edit" className="btn-link">edit profile</a>.</p>
+              <InterestChips selected={interestIds} onChange={setInterestIds} />
+              <div>
+                <button type="button" className="btn-link" onClick={async () => { try { if (!alreadyPicked) await api.skipInterests(); } catch { /* ignore */ } setStep(3); }}>Skip for now</button>
+              </div>
+            </>
+          )}
+          {step === 3 && (
             <>
               <p className="muted">Your home base decides which crew calls reach you when you are not sharing live location.</p>
               <div>
@@ -122,7 +162,7 @@ function Onboarding() {
               </div>
             </>
           )}
-          {step === 2 && (
+          {step === 4 && (
             <>
               <p className="muted">Share live location to get crew calls near where you are today. Turn it off any time in Edit profile.</p>
               <label style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', fontSize: '14px' }}>
@@ -151,11 +191,11 @@ function Onboarding() {
           <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
             {step > 0 && <button type="button" className="btn-secondary" onClick={() => setStep(step - 1)}>Back</button>}
             {step < STEPS.length - 1 ? (
-              <button type="submit" className="btn-primary" disabled={(step === 0 && primary == null) || (step === 1 && needsPlace)}>Next</button>
+              <button type="submit" className="btn-primary" disabled={(step === 1 && primary == null) || (step === 2 && interestIds.length < 3) || (step === 3 && needsPlace)}>Next</button>
             ) : (
               <button type="submit" className="btn-primary" disabled={saving || needsPlace}>{saving ? 'Saving' : 'Finish'}</button>
             )}
-            <button type="button" className="btn-link" onClick={() => router.push('/crewcalls')} style={{ marginLeft: 'auto' }}>Skip for now</button>
+            <button type="button" className="btn-link" onClick={leave} style={{ marginLeft: 'auto' }}>Skip for now</button>
           </div>
         </form>
       )}
