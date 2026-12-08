@@ -1,7 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import path from 'path';
 import { authenticate } from '../middleware';
-import { uploadSingle, uploadMultiple } from '../middleware/upload';
+import { uploadSingle, uploadMultiple, storeImage, detectImageType } from '../middleware/upload';
 import { query } from '../config/database';
 import { success } from '../utils/response';
 import { AppError } from '../middleware/errorHandler';
@@ -33,7 +32,8 @@ router.post(
         return next(new AppError(400, 'Choose a file to upload.', 'NO_FILE'));
       }
 
-      const fileUrl = `/uploads/${req.file.filename}`;
+      const stored = await storeImage(req.user!.userId, req.file);
+      const fileUrl = stored.url;
 
       // Update profile with new headshot
       await query(
@@ -45,9 +45,9 @@ router.post(
 
       return success(res, {
         url: fileUrl,
-        filename: req.file.filename,
-        size: req.file.size,
-        mimetype: req.file.mimetype,
+        filename: stored.key,
+        size: stored.size,
+        mimetype: stored.mimetype,
       });
     } catch (err) {
       next(err);
@@ -84,7 +84,14 @@ router.post(
         return next(new AppError(400, 'Choose at least one file to upload.', 'NO_FILE'));
       }
 
-      const uploadedUrls = files.map((file) => `/uploads/${file.filename}`);
+      // Reject the whole batch before storing anything if any file is not a real image
+      if (files.some((file) => !detectImageType(file.buffer))) {
+        return next(new AppError(400, 'One of the files is not a JPEG, PNG, WebP or GIF image.', 'INVALID_FILE_TYPE'));
+      }
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        uploadedUrls.push((await storeImage(req.user!.userId, file)).url);
+      }
 
       // Append new URLs to existing portfolio_urls JSONB
       await query(
