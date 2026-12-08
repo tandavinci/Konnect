@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
-import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { makeStyles } from '../../src/constants/makeStyles';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
@@ -27,6 +28,7 @@ interface JobDetail {
 }
 
 export default function JobDetailScreen() {
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const router = useRouter();
@@ -138,18 +140,18 @@ export default function JobDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
-  craft: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.primary, marginBottom: 2 },
-  open: { color: Colors.success },
-  closed: { color: Colors.error },
-  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: Colors.textPrimary },
-  poster: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: Spacing.xs },
-  details: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: Colors.textPrimary, marginTop: Spacing.sm },
-  description: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textPrimary, lineHeight: 22, marginTop: Spacing.lg },
-  date: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: Spacing.md },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
+  section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
+  craft: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.link, marginBottom: 2 },
+  open: { color: c.success },
+  closed: { color: c.error },
+  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: c.text },
+  poster: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: Spacing.xs },
+  details: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: c.text, marginTop: Spacing.sm },
+  description: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.text, lineHeight: 22, marginTop: Spacing.lg },
+  date: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted, marginTop: Spacing.md },
   pitchesHeader: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg },
-  sectionTitle: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.textSecondary },
-  error: { fontFamily: Fonts.ui, color: Colors.error, fontSize: FontSize.sm, marginTop: Spacing.sm },
-});
+  sectionTitle: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.textMuted },
+  error: { fontFamily: Fonts.ui, color: c.error, fontSize: FontSize.sm, marginTop: Spacing.sm },
+}));

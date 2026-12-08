@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Modal, TextInput, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { api } from '../lib/api';
-import { Colors, Fonts, Spacing, FontSize, BorderRadius } from '../constants/theme';
+import { Fonts, Spacing, FontSize, BorderRadius } from '../constants/theme';
+import { makeStyles } from '../constants/makeStyles';
+import { useTheme } from '../context/ThemeContext';
 
 export function CreateJobModal({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: () => void }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [craftId] = useState(3);
@@ -42,7 +46,7 @@ export function CreateJobModal({ visible, onClose, onCreated }: { visible: boole
           <TextInput
             style={styles.input}
             placeholder="Title, e.g. Gaffer for a 3-day ad shoot, Mumbai"
-            placeholderTextColor={Colors.textSecondary}
+            placeholderTextColor={colors.textMuted}
             value={title}
             onChangeText={setTitle}
             autoFocus
@@ -50,7 +54,7 @@ export function CreateJobModal({ visible, onClose, onCreated }: { visible: boole
           <TextInput
             style={[styles.input, { minHeight: 120, textAlignVertical: 'top' }]}
             placeholder="Dates, location, gear and pay"
-            placeholderTextColor={Colors.textSecondary}
+            placeholderTextColor={colors.textMuted}
             value={description}
             onChangeText={setDescription}
             multiline
@@ -66,24 +70,24 @@ export function CreateJobModal({ visible, onClose, onCreated }: { visible: boole
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
   content: { padding: Spacing.xl, paddingTop: Spacing.xxl },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.xl },
-  headerTitle: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: Colors.textPrimary },
-  cancel: { fontFamily: Fonts.uiMedium, color: Colors.primary, fontSize: FontSize.md },
+  headerTitle: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: c.text },
+  cancel: { fontFamily: Fonts.uiMedium, color: c.link, fontSize: FontSize.md },
   input: {
     fontFamily: Fonts.ui,
-    backgroundColor: Colors.surface,
+    backgroundColor: c.surface,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: c.border,
     borderRadius: BorderRadius.md,
     padding: Spacing.lg,
     fontSize: FontSize.md,
-    color: Colors.textPrimary,
+    color: c.text,
     marginBottom: Spacing.lg,
   },
-  error: { fontFamily: Fonts.ui, color: Colors.error, fontSize: FontSize.sm, marginBottom: Spacing.md },
-  submitBtn: { backgroundColor: Colors.primary, borderRadius: BorderRadius.md, padding: Spacing.lg, alignItems: 'center', marginTop: Spacing.sm },
-  submitText: { fontFamily: Fonts.uiBold, color: Colors.onPrimary, fontSize: FontSize.lg },
-});
+  error: { fontFamily: Fonts.ui, color: c.error, fontSize: FontSize.sm, marginBottom: Spacing.md },
+  submitBtn: { backgroundColor: c.primary, borderRadius: BorderRadius.md, padding: Spacing.lg, alignItems: 'center', marginTop: Spacing.sm },
+  submitText: { fontFamily: Fonts.uiBold, color: c.onPrimary, fontSize: FontSize.lg },
+}));

@@ -1,7 +1,9 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Colors, Fonts, FontSize, Spacing, BorderRadius } from '../constants/theme';
+import { Fonts, FontSize, Spacing, BorderRadius } from '../constants/theme';
+import { makeStyles } from '../constants/makeStyles';
 export function ErrorState({ message, onRetry }: { message?: string; onRetry?: () => void }) {
+  const styles = useStyles();
   return (
     <View style={styles.wrap}>
       <Text style={styles.title}>Couldn't load this</Text>
@@ -22,10 +24,10 @@ export function errorText(err: any): string {
   }
   return msg;
 }
-const styles = StyleSheet.create({
+const useStyles = makeStyles((c) => ({
   wrap: { alignItems: 'center', paddingHorizontal: Spacing.xxl, paddingVertical: 64 },
-  title: { fontFamily: Fonts.display, fontSize: FontSize.xl, color: Colors.textPrimary, textAlign: 'center' },
-  help: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textSecondary, textAlign: 'center', marginTop: Spacing.sm, lineHeight: 20 },
-  retry: { marginTop: Spacing.lg, backgroundColor: Colors.primary, borderRadius: BorderRadius.md, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.sm },
-  retryText: { fontFamily: Fonts.uiBold, color: Colors.onPrimary, fontSize: FontSize.md },
-});
+  title: { fontFamily: Fonts.display, fontSize: FontSize.xl, color: c.text, textAlign: 'center' },
+  help: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.textMuted, textAlign: 'center', marginTop: Spacing.sm, lineHeight: 20 },
+  retry: { marginTop: Spacing.lg, backgroundColor: c.primary, borderRadius: BorderRadius.md, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.sm },
+  retryText: { fontFamily: Fonts.uiBold, color: c.onPrimary, fontSize: FontSize.md },
+}));

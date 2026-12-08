@@ -3,7 +3,8 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-nati
 import { useLocalSearchParams } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
-import { Colors, Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { makeStyles } from '../../src/constants/makeStyles';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
@@ -22,6 +23,7 @@ interface Profile {
 }
 
 export default function UserProfileScreen() {
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -114,18 +116,18 @@ export default function UserProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
-  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.title, color: Colors.textPrimary },
-  meta: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textSecondary, marginTop: 2 },
-  raves: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: Colors.brass, marginTop: Spacing.md },
-  raveBtn: { backgroundColor: Colors.primary, borderRadius: BorderRadius.md, padding: Spacing.md, alignItems: 'center', marginTop: Spacing.lg },
-  raveBtnActive: { backgroundColor: 'transparent', borderWidth: 1, borderColor: Colors.border },
-  raveBtnText: { fontFamily: Fonts.uiBold, color: Colors.onPrimary, fontSize: FontSize.md },
-  raveBtnTextActive: { color: Colors.textSecondary },
-  error: { fontFamily: Fonts.ui, color: Colors.error, fontSize: FontSize.sm, marginTop: Spacing.sm },
-  sectionTitle: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.textSecondary, marginBottom: Spacing.sm },
-  bioText: { fontFamily: Fonts.ui, color: Colors.textPrimary, fontSize: FontSize.md, lineHeight: 22 },
-  muted: { fontFamily: Fonts.ui, color: Colors.textSecondary, fontSize: FontSize.sm },
-});
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
+  section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
+  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.title, color: c.text },
+  meta: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.textMuted, marginTop: 2 },
+  raves: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: c.amberText, marginTop: Spacing.md },
+  raveBtn: { backgroundColor: c.primary, borderRadius: BorderRadius.md, padding: Spacing.md, alignItems: 'center', marginTop: Spacing.lg },
+  raveBtnActive: { backgroundColor: 'transparent', borderWidth: 1, borderColor: c.border },
+  raveBtnText: { fontFamily: Fonts.uiBold, color: c.onPrimary, fontSize: FontSize.md },
+  raveBtnTextActive: { color: c.textMuted },
+  error: { fontFamily: Fonts.ui, color: c.error, fontSize: FontSize.sm, marginTop: Spacing.sm },
+  sectionTitle: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.textMuted, marginBottom: Spacing.sm },
+  bioText: { fontFamily: Fonts.ui, color: c.text, fontSize: FontSize.md, lineHeight: 22 },
+  muted: { fontFamily: Fonts.ui, color: c.textMuted, fontSize: FontSize.sm },
+}));

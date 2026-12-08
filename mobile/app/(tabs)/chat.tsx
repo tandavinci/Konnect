@@ -3,7 +3,9 @@ import { View, Text, FlatList, StyleSheet, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { getSocket } from '../../src/lib/socket';
-import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { makeStyles } from '../../src/constants/makeStyles';
+import { useTheme } from '../../src/context/ThemeContext';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
@@ -21,6 +23,8 @@ interface ChatRoom {
 }
 
 export default function ChatScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const router = useRouter();
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [loading, setLoading] = useState(true);
@@ -99,22 +103,22 @@ export default function ChatScreen() {
         data={rooms}
         keyExtractor={(item) => item.room_id}
         renderItem={renderItem}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         ListEmptyComponent={<EmptyState title="No conversations yet" help="Messages start from a job pitch or a team." />}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
   row: { flexDirection: 'row', alignItems: 'center' },
   content: { flex: 1 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: Colors.textPrimary, flex: 1, marginRight: Spacing.sm },
-  time: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary },
-  jobRef: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: 2 },
-  lastMessage: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: Spacing.xs },
-  unreadBadge: { backgroundColor: Colors.primary, borderRadius: 10, minWidth: 20, height: 20, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 5, marginLeft: Spacing.sm },
-  unreadText: { color: Colors.onPrimary, fontSize: 11, fontFamily: Fonts.uiBold },
-});
+  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: c.text, flex: 1, marginRight: Spacing.sm },
+  time: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted },
+  jobRef: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted, marginTop: 2 },
+  lastMessage: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: Spacing.xs },
+  unreadBadge: { backgroundColor: c.primary, borderRadius: 10, minWidth: 20, height: 20, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 5, marginLeft: Spacing.sm },
+  unreadText: { color: c.onPrimary, fontSize: 11, fontFamily: Fonts.uiBold },
+}));

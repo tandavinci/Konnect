@@ -15,6 +15,7 @@
   --on-navy: #FFFFFF;
   --amber: #FF9E1B;
   --on-amber: #0A0A0C;
+  --amber-text: #8A5A00;
   --text: #0A0A0C;
   --text-muted: #686A73;
   --link: #13294B;
@@ -41,6 +42,7 @@
   --on-navy: #F7F6F2;
   --amber: #FF9E1B;
   --on-amber: #0A0A0C;
+  --amber-text: #FF9E1B;
   --text: #F7F6F2;
   --text-muted: #8E9099;
   --link: #FE5000;
@@ -64,6 +66,7 @@
   --on-navy: #F7F6F2;
   --amber: #FF9E1B;
   --on-amber: #0A0A0C;
+  --amber-text: #FF9E1B;
   --text: #F7F6F2;
   --text-muted: #8E9099;
   --link: #FE5000;
@@ -86,6 +89,7 @@
   --on-navy: #FFFFFF;
   --amber: #FF9E1B;
   --on-amber: #0A0A0C;
+  --amber-text: #8A5A00;
   --text: #0A0A0C;
   --text-muted: #686A73;
   --link: #13294B;
@@ -228,7 +232,7 @@ button.row:hover {
 }
 
 .meta .rave-count {
-  color: var(--text);
+  color: var(--amber-text);
   font-weight: 600;
 }
 

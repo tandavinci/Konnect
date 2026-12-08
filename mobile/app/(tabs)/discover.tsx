@@ -3,7 +3,9 @@ import { View, Text, FlatList, TouchableOpacity, StyleSheet, TextInput } from 'r
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
-import { Colors, Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { makeStyles } from '../../src/constants/makeStyles';
+import { useTheme } from '../../src/context/ThemeContext';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
@@ -16,6 +18,8 @@ interface Hub {
 }
 
 export default function DiscoverScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const router = useRouter();
   const [mode, setMode] = useState<'nearby' | 'city'>('city');
   const [results, setResults] = useState<NearbyUser[]>([]);
@@ -102,8 +106,8 @@ export default function DiscoverScreen() {
           </TouchableOpacity>
         ) : (
           <View style={styles.citySearch}>
-            <TextInput style={styles.input} placeholder="City, e.g. Mumbai" placeholderTextColor={Colors.textSecondary} value={city} onChangeText={setCity} returnKeyType="next" />
-            <TextInput style={styles.input} placeholder="State, e.g. Maharashtra" placeholderTextColor={Colors.textSecondary} value={state} onChangeText={setState} returnKeyType="search" onSubmitEditing={searchByCity} />
+            <TextInput style={styles.input} placeholder="City, e.g. Mumbai" placeholderTextColor={colors.textMuted} value={city} onChangeText={setCity} returnKeyType="next" />
+            <TextInput style={styles.input} placeholder="State, e.g. Maharashtra" placeholderTextColor={colors.textMuted} value={state} onChangeText={setState} returnKeyType="search" onSubmitEditing={searchByCity} />
             <TouchableOpacity style={styles.searchBtn} onPress={searchByCity} disabled={loading}>
               <Text style={styles.searchBtnText}>{loading ? 'Searching...' : 'Search'}</Text>
             </TouchableOpacity>
@@ -140,21 +144,21 @@ export default function DiscoverScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  controls: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
+  controls: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
   modeToggle: { flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.lg },
-  modeBtn: { flex: 1, paddingVertical: Spacing.md, borderRadius: BorderRadius.md, alignItems: 'center', borderWidth: 1, borderColor: Colors.border },
-  modeBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  modeBtnText: { fontFamily: Fonts.uiMedium, color: Colors.textSecondary, fontSize: FontSize.md },
-  modeBtnTextActive: { color: Colors.onPrimary },
-  searchBtn: { backgroundColor: Colors.primary, borderRadius: BorderRadius.md, padding: Spacing.md, alignItems: 'center' },
-  searchBtnText: { fontFamily: Fonts.uiBold, color: Colors.onPrimary, fontSize: FontSize.md },
+  modeBtn: { flex: 1, paddingVertical: Spacing.md, borderRadius: BorderRadius.md, alignItems: 'center', borderWidth: 1, borderColor: c.border },
+  modeBtnActive: { backgroundColor: c.navy, borderColor: c.navy },
+  modeBtnText: { fontFamily: Fonts.uiMedium, color: c.textMuted, fontSize: FontSize.md },
+  modeBtnTextActive: { color: c.onNavy },
+  searchBtn: { backgroundColor: c.primary, borderRadius: BorderRadius.md, padding: Spacing.md, alignItems: 'center' },
+  searchBtnText: { fontFamily: Fonts.uiBold, color: c.onPrimary, fontSize: FontSize.md },
   citySearch: { gap: Spacing.md },
-  input: { fontFamily: Fonts.ui, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.md, padding: Spacing.md, color: Colors.textPrimary, fontSize: FontSize.md },
+  input: { fontFamily: Fonts.ui, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: BorderRadius.md, padding: Spacing.md, color: c.text, fontSize: FontSize.md },
   hubsSection: { marginTop: Spacing.lg },
-  hubsTitle: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.textSecondary, marginBottom: Spacing.sm },
+  hubsTitle: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.textMuted, marginBottom: Spacing.sm },
   hubsList: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-  hubChip: { borderRadius: BorderRadius.md, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs, borderWidth: 1, borderColor: Colors.border },
-  hubChipText: { fontFamily: Fonts.ui, color: Colors.textPrimary, fontSize: FontSize.sm },
-});
+  hubChip: { borderRadius: BorderRadius.md, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs, borderWidth: 1, borderColor: c.border },
+  hubChipText: { fontFamily: Fonts.ui, color: c.text, fontSize: FontSize.sm },
+}));

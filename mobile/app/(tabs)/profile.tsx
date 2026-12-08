@@ -2,8 +2,10 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../src/context/AuthContext';
-import { Colors, Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { makeStyles } from '../../src/constants/makeStyles';
 import { BioEditor } from '../../src/components/BioEditor';
+import { ThemeToggle } from '../../src/components/ThemeToggle';
 
 const LINKS = [
   { href: '/profile-edit', label: 'Skills, gear and availability', help: 'What producers see when they match crew' },
@@ -14,6 +16,7 @@ const LINKS = [
 ];
 
 export default function ProfileScreen() {
+  const styles = useStyles();
   const { user, logout, refreshUser } = useAuth();
   const router = useRouter();
 
@@ -68,6 +71,10 @@ export default function ProfileScreen() {
         <BioEditor initialBio={user.bio || ''} onSaved={refreshUser} />
       </View>
 
+      <View style={styles.section}>
+        <ThemeToggle />
+      </View>
+
       <View style={styles.links}>
         {LINKS.map((l) => (
           <TouchableOpacity key={l.href} style={styles.linkRow} onPress={() => router.push(l.href as any)} activeOpacity={0.6}>
@@ -83,21 +90,21 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
   content: { paddingBottom: 40 },
-  section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
-  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.title, color: Colors.textPrimary },
-  meta: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textSecondary, marginTop: 2 },
-  email: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: Spacing.xs },
+  section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
+  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.title, color: c.text },
+  meta: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.textMuted, marginTop: 2 },
+  email: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: Spacing.xs },
   statsRow: { flexDirection: 'row', justifyContent: 'space-around' },
   statItem: { alignItems: 'center' },
-  statValue: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: Colors.brass },
-  statLabel: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: 2 },
-  links: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
-  linkRow: { paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border },
-  linkLabel: { fontFamily: Fonts.uiMedium, fontSize: FontSize.md, color: Colors.textPrimary },
-  linkHelp: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
-  logoutBtn: { borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.md, padding: Spacing.lg, alignItems: 'center', margin: Spacing.lg },
-  logoutText: { fontFamily: Fonts.uiMedium, color: Colors.error, fontSize: FontSize.md },
-});
+  statValue: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: c.amberText },
+  statLabel: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted, marginTop: 2 },
+  links: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
+  linkRow: { paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+  linkLabel: { fontFamily: Fonts.uiMedium, fontSize: FontSize.md, color: c.text },
+  linkHelp: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
+  logoutBtn: { borderWidth: 1, borderColor: c.border, borderRadius: BorderRadius.md, padding: Spacing.lg, alignItems: 'center', margin: Spacing.lg },
+  logoutText: { fontFamily: Fonts.uiMedium, color: c.error, fontSize: FontSize.md },
+}));

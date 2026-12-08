@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import * as Location from 'expo-location';
 import { CrewCall, CrewCallInput, Urgency } from '../lib/api';
-import { Colors, Fonts, Spacing, FontSize } from '../constants/theme';
+import { Fonts, Spacing, FontSize } from '../constants/theme';
+import { makeStyles } from '../constants/makeStyles';
 import { errorText } from './ErrorState';
 import { CraftPicker, CraftsByDepartment } from './CraftPicker';
 import { Button, Field, Segmented, Stepper, TagEditor, Toggle, SectionTitle } from './form';
@@ -26,6 +27,7 @@ export function CrewCallForm({ crafts, initial, submitLabel, onSubmit }: {
   submitLabel: string;
   onSubmit: (input: CrewCallInput) => Promise<void>;
 }) {
+  const styles = useStyles();
   const [title, setTitle] = useState(initial?.title || '');
   const [craftId, setCraftId] = useState<number | null>(initial?.target_craft_id ?? null);
   const [description, setDescription] = useState(initial?.description || '');
@@ -141,8 +143,8 @@ export function CrewCallForm({ crafts, initial, submitLabel, onSubmit }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((c) => ({
   content: { padding: Spacing.lg, paddingBottom: 80 },
-  error: { fontFamily: Fonts.ui, color: Colors.error, fontSize: FontSize.sm, marginBottom: Spacing.md },
-  hint: { fontFamily: Fonts.ui, color: Colors.textSecondary, fontSize: FontSize.sm, marginTop: Spacing.md, textAlign: 'center' },
-});
+  error: { fontFamily: Fonts.ui, color: c.error, fontSize: FontSize.sm, marginBottom: Spacing.md },
+  hint: { fontFamily: Fonts.ui, color: c.textMuted, fontSize: FontSize.sm, marginTop: Spacing.md, textAlign: 'center' },
+}));

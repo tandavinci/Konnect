@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, FlatList, StyleSheet, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api, Team } from '../../src/lib/api';
-import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { makeStyles } from '../../src/constants/makeStyles';
+import { useTheme } from '../../src/context/ThemeContext';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
@@ -10,6 +12,8 @@ import { ListRow } from '../../src/components/ListRow';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 
 export default function TeamsScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const router = useRouter();
   const [teams, setTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,7 +58,7 @@ export default function TeamsScreen() {
             {item.last_message && <Text style={styles.lastMsg} numberOfLines={1}>{item.last_message}</Text>}
           </ListRow>
         )}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         ListEmptyComponent={
           <EmptyState
             title="No teams yet"
@@ -68,11 +72,11 @@ export default function TeamsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  teamName: { fontFamily: Fonts.displayBold, fontSize: FontSize.xl, color: Colors.textPrimary, flex: 1 },
-  time: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, marginLeft: Spacing.sm },
-  role: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
-  lastMsg: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textPrimary, marginTop: Spacing.xs },
-});
+  teamName: { fontFamily: Fonts.displayBold, fontSize: FontSize.xl, color: c.text, flex: 1 },
+  time: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted, marginLeft: Spacing.sm },
+  role: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
+  lastMsg: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.text, marginTop: Spacing.xs },
+}));

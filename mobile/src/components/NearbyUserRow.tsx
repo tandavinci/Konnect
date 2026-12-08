@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { ListRow } from './ListRow';
-import { Colors, Fonts, Spacing, FontSize } from '../constants/theme';
+import { Fonts, Spacing, FontSize } from '../constants/theme';
+import { makeStyles } from '../constants/makeStyles';
 
 export interface NearbyUser {
   id: string;
@@ -14,6 +15,7 @@ export interface NearbyUser {
 }
 
 export function NearbyUserRow({ user, onPress }: { user: NearbyUser; onPress: () => void }) {
+  const styles = useStyles();
   const place = user.distance_km != null ? `${user.distance_km.toFixed(1)} km away` : user.home_city;
   return (
     <ListRow onPress={onPress}>
@@ -26,9 +28,9 @@ export function NearbyUserRow({ user, onPress }: { user: NearbyUser; onPress: ()
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((c) => ({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: Colors.textPrimary, flex: 1 },
-  raves: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: Colors.brass, marginLeft: Spacing.sm },
-  meta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
-});
+  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: c.text, flex: 1 },
+  raves: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: c.amberText, marginLeft: Spacing.sm },
+  meta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
+}));

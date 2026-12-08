@@ -4,7 +4,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { getSocket } from '../../src/lib/socket';
 import { useAuth } from '../../src/context/AuthContext';
-import { Colors, Fonts, FontSize } from '../../src/constants/theme';
+import { Fonts, FontSize } from '../../src/constants/theme';
+import { makeStyles } from '../../src/constants/makeStyles';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
@@ -24,6 +25,7 @@ interface Message {
 const SEND_FAILED = "Couldn't send. Check your connection and try again.";
 
 export default function ChatRoomScreen() {
+  const styles = useStyles();
   const { id: roomId } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -114,7 +116,7 @@ export default function ChatRoomScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
   list: { padding: 16, paddingBottom: 8 },
-});
+}));

@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { ListRow } from './ListRow';
-import { Colors, Fonts, Spacing, FontSize } from '../constants/theme';
+import { Fonts, Spacing, FontSize } from '../constants/theme';
+import { makeStyles } from '../constants/makeStyles';
 
 export interface Job {
   id: string;
@@ -17,6 +18,7 @@ export interface Job {
 }
 
 export function JobRow({ job, onPress }: { job: Job; onPress: () => void }) {
+  const styles = useStyles();
   return (
     <ListRow onPress={onPress}>
       {job.target_craft ? <Text style={styles.craft}>{job.target_craft.toUpperCase()}</Text> : null}
@@ -31,11 +33,11 @@ export function JobRow({ job, onPress }: { job: Job; onPress: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
-  craft: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.primary, marginBottom: 2 },
-  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.xl, color: Colors.textPrimary },
-  poster: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
-  desc: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textPrimary, marginTop: Spacing.sm, lineHeight: 20 },
+const useStyles = makeStyles((c) => ({
+  craft: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.link, marginBottom: 2 },
+  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.xl, color: c.text },
+  poster: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
+  desc: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.text, marginTop: Spacing.sm, lineHeight: 20 },
   footer: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.md },
-  footerText: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary },
-});
+  footerText: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted },
+}));

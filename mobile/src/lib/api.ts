@@ -262,6 +262,14 @@ class ApiClient {
     return this.request('/auth/login', { method: 'POST', body: { email, password }, noAuth: true });
   }
 
+  async getSettings() {
+    return this.request('/settings');
+  }
+
+  async updateSettings(patch: { intent?: string; theme?: string; tracking_consent?: boolean }) {
+    return this.request('/settings', { method: 'PUT', body: patch });
+  }
+
   async getMe() {
     return this.request('/auth/me');
   }

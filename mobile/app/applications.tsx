@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, FlatList, StyleSheet, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api, CrewCallApplication } from '../src/lib/api';
-import { Colors, Fonts, Spacing, FontSize } from '../src/constants/theme';
+import { Fonts, Spacing, FontSize } from '../src/constants/theme';
+import { makeStyles } from '../src/constants/makeStyles';
+import { useTheme } from '../src/context/ThemeContext';
 import { SkeletonRows } from '../src/components/Skeleton';
 import { EmptyState } from '../src/components/EmptyState';
 import { ErrorState, errorText } from '../src/components/ErrorState';
@@ -18,6 +20,8 @@ const STATUS_TEXT: Record<CrewCallApplication['status'], string> = {
 };
 
 export default function MyApplicationsScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const router = useRouter();
   const [apps, setApps] = useState<CrewCallApplication[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,7 +55,7 @@ export default function MyApplicationsScreen() {
           <ListRow onPress={() => router.push(`/crewcalls/${item.crew_call_id}`)}>
             <View style={styles.top}>
               <Text style={styles.title}>{item.title}</Text>
-              <Text style={[styles.status, item.status === 'accepted' && { color: Colors.success }, item.status === 'rejected' && { color: Colors.error }]}>
+              <Text style={[styles.status, item.status === 'accepted' && { color: colors.success }, item.status === 'rejected' && { color: colors.error }]}>
                 {STATUS_TEXT[item.status]}
               </Text>
             </View>
@@ -61,7 +65,7 @@ export default function MyApplicationsScreen() {
             <Text style={styles.meta}>Applied {shortDate(item.applied_at)}{item.day_rate ? ` · asking ${item.day_rate}/day` : ''}</Text>
           </ListRow>
         )}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={Colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.primary} />}
         ListEmptyComponent={
           <EmptyState
             title="You haven't applied to anything"
@@ -75,10 +79,10 @@ export default function MyApplicationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: Colors.textPrimary, flex: 1, marginRight: Spacing.sm },
-  status: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.brass },
-  meta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
-});
+  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: c.text, flex: 1, marginRight: Spacing.sm },
+  status: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.amberText },
+  meta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
+}));

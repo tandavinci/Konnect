@@ -3,7 +3,9 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput } from 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api, CrewCallApplication } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
-import { Colors, Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { makeStyles } from '../../src/constants/makeStyles';
+import { useTheme } from '../../src/context/ThemeContext';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { Button } from '../../src/components/form';
@@ -11,6 +13,8 @@ import { ErrorState, errorText } from '../../src/components/ErrorState';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 
 export default function CrewCallDetailScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const router = useRouter();
@@ -181,7 +185,7 @@ export default function CrewCallDetailScreen() {
               <View key={a.id} style={styles.applicant}>
                 <View style={styles.applicantTop}>
                   <Text style={styles.applicantName}>{a.full_name}</Text>
-                  <Text style={[styles.status, a.status === 'accepted' && { color: Colors.success }, a.status === 'rejected' && { color: Colors.error }]}>{a.status.toUpperCase()}</Text>
+                  <Text style={[styles.status, a.status === 'accepted' && { color: colors.success }, a.status === 'rejected' && { color: colors.error }]}>{a.status.toUpperCase()}</Text>
                 </View>
                 <Text style={styles.applicantMeta}>
                   {[a.craft_name, a.home_city, `${a.total_raves ?? 0} Raves`, a.day_rate ? `${a.day_rate}/day` : null].filter(Boolean).join(' · ')}
@@ -219,9 +223,9 @@ export default function CrewCallDetailScreen() {
             <View>
               <Text style={styles.sectionTitle}>YOUR APPLICATION</Text>
               <Text style={styles.fieldLabel}>Day rate</Text>
-              <TextInput style={styles.input} placeholder="e.g. 18,000 INR (optional)" placeholderTextColor={Colors.textSecondary} value={dayRate} onChangeText={setDayRate} />
+              <TextInput style={styles.input} placeholder="e.g. 18,000 INR (optional)" placeholderTextColor={colors.textMuted} value={dayRate} onChangeText={setDayRate} />
               <Text style={styles.fieldLabel}>Note</Text>
-              <TextInput style={[styles.input, { minHeight: 80 }]} placeholder="Gear you bring, availability (optional)" placeholderTextColor={Colors.textSecondary} value={note} onChangeText={setNote} multiline textAlignVertical="top" />
+              <TextInput style={[styles.input, { minHeight: 80 }]} placeholder="Gear you bring, availability (optional)" placeholderTextColor={colors.textMuted} value={note} onChangeText={setNote} multiline textAlignVertical="top" />
               <TouchableOpacity style={styles.applyBtn} onPress={handleApply} activeOpacity={0.7}>
                 <Text style={styles.applyBtnText}>Send application</Text>
               </TouchableOpacity>
@@ -241,6 +245,7 @@ export default function CrewCallDetailScreen() {
 }
 
 function InfoRow({ label, value }: { label: string; value: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}</Text>
@@ -249,34 +254,34 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
-  craft: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.primary, marginBottom: 2 },
-  urgent: { color: Colors.error },
-  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: Colors.textPrimary },
-  poster: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: Spacing.xs },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
+  section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
+  craft: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.link, marginBottom: 2 },
+  urgent: { color: c.error },
+  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: c.text },
+  poster: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: Spacing.xs },
   infoGrid: { marginTop: Spacing.lg, gap: Spacing.sm },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  infoLabel: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary },
-  infoValue: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: Colors.textPrimary },
-  description: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textPrimary, lineHeight: 22, marginTop: Spacing.lg },
-  sectionTitle: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.textSecondary, marginBottom: Spacing.sm },
-  list: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textPrimary, lineHeight: 22 },
-  applyPanel: { margin: Spacing.lg, padding: Spacing.lg, backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, borderWidth: 1, borderColor: Colors.border },
-  applyBtn: { backgroundColor: Colors.primary, borderRadius: BorderRadius.md, padding: Spacing.lg, alignItems: 'center' },
-  applyBtnText: { fontFamily: Fonts.uiBold, color: Colors.onPrimary, fontSize: FontSize.lg },
-  fieldLabel: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: Colors.textSecondary, marginBottom: Spacing.xs },
-  input: { fontFamily: Fonts.ui, backgroundColor: Colors.surfaceLight, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.md, padding: Spacing.md, color: Colors.textPrimary, fontSize: FontSize.md, marginBottom: Spacing.md },
-  error: { fontFamily: Fonts.ui, color: Colors.error, fontSize: FontSize.sm, marginTop: Spacing.sm },
-  appliedText: { fontFamily: Fonts.uiMedium, color: Colors.success, textAlign: 'center' },
-  applicant: { paddingVertical: Spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
+  infoLabel: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted },
+  infoValue: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: c.text },
+  description: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.text, lineHeight: 22, marginTop: Spacing.lg },
+  sectionTitle: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.textMuted, marginBottom: Spacing.sm },
+  list: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.text, lineHeight: 22 },
+  applyPanel: { margin: Spacing.lg, padding: Spacing.lg, backgroundColor: c.surface, borderRadius: BorderRadius.lg, borderWidth: 1, borderColor: c.border },
+  applyBtn: { backgroundColor: c.primary, borderRadius: BorderRadius.md, padding: Spacing.lg, alignItems: 'center' },
+  applyBtnText: { fontFamily: Fonts.uiBold, color: c.onPrimary, fontSize: FontSize.lg },
+  fieldLabel: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: c.textMuted, marginBottom: Spacing.xs },
+  input: { fontFamily: Fonts.ui, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border, borderRadius: BorderRadius.md, padding: Spacing.md, color: c.text, fontSize: FontSize.md, marginBottom: Spacing.md },
+  error: { fontFamily: Fonts.ui, color: c.error, fontSize: FontSize.sm, marginTop: Spacing.sm },
+  appliedText: { fontFamily: Fonts.uiMedium, color: c.success, textAlign: 'center' },
+  applicant: { paddingVertical: Spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
   applicantTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  applicantName: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: Colors.textPrimary, flex: 1 },
-  status: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.textSecondary },
-  applicantMeta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
-  applicantNote: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textPrimary, marginTop: Spacing.sm, lineHeight: 20 },
+  applicantName: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: c.text, flex: 1 },
+  status: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.textMuted },
+  applicantMeta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
+  applicantNote: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.text, marginTop: Spacing.sm, lineHeight: 20 },
   applicantActions: { flexDirection: 'row', marginTop: Spacing.md },
   posterTools: { flexDirection: 'row', marginTop: Spacing.xl },
-  footer: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, textAlign: 'center', marginBottom: Spacing.xxl },
-});
+  footer: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted, textAlign: 'center', marginBottom: Spacing.xxl },
+}));

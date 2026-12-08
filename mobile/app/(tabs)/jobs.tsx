@@ -3,7 +3,9 @@ import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl } fr
 import { useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
-import { Colors, Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
+import { makeStyles } from '../../src/constants/makeStyles';
+import { useTheme } from '../../src/context/ThemeContext';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
@@ -11,6 +13,8 @@ import { JobRow, Job } from '../../src/components/JobRow';
 import { CreateJobModal } from '../../src/components/CreateJobModal';
 
 export default function JobsScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const router = useRouter();
   const { user } = useAuth();
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -70,7 +74,7 @@ export default function JobsScreen() {
           data={jobs}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => <JobRow job={item} onPress={() => router.push(`/job/${item.id}`)} />}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
           ListEmptyComponent={<EmptyState title="No open jobs yet" help="New postings show up here as soon as they go live." />}
         />
       )}
@@ -79,11 +83,11 @@ export default function JobsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  actionRow: { flexDirection: 'row', gap: Spacing.sm, padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
-  createBtn: { backgroundColor: Colors.primary, flex: 1, borderRadius: BorderRadius.md, padding: Spacing.md, alignItems: 'center' },
-  createBtnText: { fontFamily: Fonts.uiBold, color: Colors.onPrimary, fontSize: FontSize.sm },
-  secondaryBtn: { flex: 1, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.md, padding: Spacing.md, alignItems: 'center' },
-  secondaryBtnText: { fontFamily: Fonts.uiMedium, color: Colors.textSecondary, fontSize: FontSize.sm },
-});
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
+  actionRow: { flexDirection: 'row', gap: Spacing.sm, padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
+  createBtn: { backgroundColor: c.primary, flex: 1, borderRadius: BorderRadius.md, padding: Spacing.md, alignItems: 'center' },
+  createBtnText: { fontFamily: Fonts.uiBold, color: c.onPrimary, fontSize: FontSize.sm },
+  secondaryBtn: { flex: 1, borderWidth: 1, borderColor: c.border, borderRadius: BorderRadius.md, padding: Spacing.md, alignItems: 'center' },
+  secondaryBtnText: { fontFamily: Fonts.uiMedium, color: c.textMuted, fontSize: FontSize.sm },
+}));

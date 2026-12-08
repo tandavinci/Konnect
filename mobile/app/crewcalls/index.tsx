@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, FlatList, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api, CrewCall } from '../../src/lib/api';
-import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { makeStyles } from '../../src/constants/makeStyles';
+import { useTheme } from '../../src/context/ThemeContext';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
@@ -10,6 +12,8 @@ import { ListRow } from '../../src/components/ListRow';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 
 export default function CrewCallsScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const router = useRouter();
   const [calls, setCalls] = useState<CrewCall[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +44,7 @@ export default function CrewCallsScreen() {
       headerRight={() => (
         <View style={{ flexDirection: 'row' }}>
           <TouchableOpacity onPress={() => router.push('/applications')} style={styles.headerBtn}><Text style={styles.headerBtnText}>Applied</Text></TouchableOpacity>
-          <TouchableOpacity onPress={() => router.push('/crewcalls/new')} style={styles.headerBtn}><Text style={[styles.headerBtnText, { color: Colors.primary }]}>Post</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/crewcalls/new')} style={styles.headerBtn}><Text style={[styles.headerBtnText, { color: colors.link }]}>Post</Text></TouchableOpacity>
         </View>
       )}
     />
@@ -75,22 +79,22 @@ export default function CrewCallsScreen() {
             <Text style={styles.appCount}>{item.application_count} applications</Text>
           </ListRow>
         )}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         ListEmptyComponent={<EmptyState title="No open crew calls" help="When a production needs crew on short notice, it shows up here." actionLabel="Post a crew call" onAction={() => router.push('/crewcalls/new')} />}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
   headerBtn: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs },
-  headerBtnText: { fontFamily: Fonts.uiBold, fontSize: FontSize.md, color: Colors.textPrimary },
-  craft: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.primary, marginBottom: 2 },
-  urgent: { color: Colors.error },
-  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.xl, color: Colors.textPrimary },
-  subtitle: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
-  meta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textPrimary, marginTop: Spacing.sm },
-  skills: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: Spacing.xs },
-  appCount: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: Spacing.sm },
-});
+  headerBtnText: { fontFamily: Fonts.uiBold, fontSize: FontSize.md, color: c.text },
+  craft: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.link, marginBottom: 2 },
+  urgent: { color: c.error },
+  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.xl, color: c.text },
+  subtitle: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
+  meta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.text, marginTop: Spacing.sm },
+  skills: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted, marginTop: Spacing.xs },
+  appCount: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted, marginTop: Spacing.sm },
+}));

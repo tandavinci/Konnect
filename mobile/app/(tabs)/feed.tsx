@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
-import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { makeStyles } from '../../src/constants/makeStyles';
+import { useTheme } from '../../src/context/ThemeContext';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
@@ -20,6 +22,8 @@ interface FeedItem {
 }
 
 export default function FeedScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const router = useRouter();
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,21 +90,21 @@ export default function FeedScreen() {
         data={feed}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         onEndReached={onEndReached}
         onEndReachedThreshold={0.5}
         ListEmptyComponent={<EmptyState title="No raves yet" help="Be the first to rave someone's work." />}
-        ListFooterComponent={hasMore && feed.length > 0 ? <ActivityIndicator style={{ padding: 16 }} color={Colors.primary} /> : null}
+        ListFooterComponent={hasMore && feed.length > 0 ? <ActivityIndicator style={{ padding: 16 }} color={colors.primary} /> : null}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
   topLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.xl, color: Colors.textPrimary, flex: 1 },
-  raves: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: Colors.brass, marginLeft: Spacing.sm },
-  meta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
-  bio: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textPrimary, marginTop: Spacing.sm, lineHeight: 20 },
-});
+  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.xl, color: c.text, flex: 1 },
+  raves: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: c.amberText, marginLeft: Spacing.sm },
+  meta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
+  bio: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.text, marginTop: Spacing.sm, lineHeight: 20 },
+}));

@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { ListRow } from './ListRow';
-import { Colors, Fonts, Spacing, FontSize, BorderRadius } from '../constants/theme';
+import { Fonts, Spacing, FontSize, BorderRadius } from '../constants/theme';
+import { makeStyles } from '../constants/makeStyles';
 
 export interface Comment {
   id: string;
@@ -16,6 +17,7 @@ export interface Comment {
 }
 
 export function PitchRow({ comment, canMessage, onMessage }: { comment: Comment; canMessage: boolean; onMessage: () => void }) {
+  const styles = useStyles();
   return (
     <ListRow style={comment.pending ? styles.pending : undefined}>
       <View style={styles.header}>
@@ -37,13 +39,13 @@ export function PitchRow({ comment, canMessage, onMessage }: { comment: Comment;
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((c) => ({
   pending: { opacity: 0.6 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: Colors.textPrimary },
-  meta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
-  messageBtn: { borderWidth: 1, borderColor: Colors.primary, borderRadius: BorderRadius.md, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs },
-  messageBtnText: { fontFamily: Fonts.uiBold, color: Colors.primary, fontSize: FontSize.xs },
-  text: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textPrimary, lineHeight: 20, marginTop: Spacing.md },
-  date: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: Spacing.sm },
-});
+  name: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: c.text },
+  meta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
+  messageBtn: { borderWidth: 1, borderColor: c.link, borderRadius: BorderRadius.md, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs },
+  messageBtnText: { fontFamily: Fonts.uiBold, color: c.link, fontSize: FontSize.xs },
+  text: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.text, lineHeight: 20, marginTop: Spacing.md },
+  date: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted, marginTop: Spacing.sm },
+}));

@@ -6,10 +6,12 @@ import { useAuth } from '../../src/context/AuthContext';
 import { api } from '../../src/lib/api';
 import { subscribeSocket } from '../../src/lib/socket';
 import { showLocalNotification } from '../../src/lib/notifications';
-import { Colors, Fonts } from '../../src/constants/theme';
+import { Fonts } from '../../src/constants/theme';
+import { useTheme } from '../../src/context/ThemeContext';
 import { SkeletonRows } from '../../src/components/Skeleton';
 
 function NotificationBell() {
+  const { colors } = useTheme();
   const router = useRouter();
   const [unread, setUnread] = useState(0);
 
@@ -49,16 +51,16 @@ function NotificationBell() {
       onPress={() => router.push('/notifications')}
       style={{ marginRight: 16, position: 'relative' }}
     >
-      <Ionicons name="notifications-outline" size={24} color={Colors.textPrimary} />
+      <Ionicons name="notifications-outline" size={24} color={colors.text} />
       {unread > 0 && (
         <View style={{
           position: 'absolute', top: -4, right: -6,
-          backgroundColor: Colors.primary,
+          backgroundColor: colors.primary,
           borderRadius: 8, minWidth: 16, height: 16,
           justifyContent: 'center', alignItems: 'center',
           paddingHorizontal: 3,
         }}>
-          <Text style={{ color: Colors.onPrimary, fontSize: 9, fontFamily: Fonts.uiBold }}>
+          <Text style={{ color: colors.onPrimary, fontSize: 9, fontFamily: Fonts.uiBold }}>
             {unread > 9 ? '9+' : unread}
           </Text>
         </View>
@@ -68,6 +70,7 @@ function NotificationBell() {
 }
 
 export default function TabsLayout() {
+  const { colors } = useTheme();
   const { user, loading } = useAuth();
 
   if (loading) {
@@ -83,19 +86,19 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors.primary,
-        tabBarInactiveTintColor: Colors.textSecondary,
+        tabBarActiveTintColor: colors.link,
+        tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: { fontFamily: Fonts.uiMedium, fontSize: 11 },
         tabBarStyle: {
-          backgroundColor: Colors.background,
-          borderTopColor: Colors.border,
+          backgroundColor: colors.bg,
+          borderTopColor: colors.border,
           borderTopWidth: 1,
         },
         headerStyle: {
-          backgroundColor: Colors.background,
+          backgroundColor: colors.bg,
         },
         headerTitleStyle: { fontFamily: Fonts.displayBold },
-        headerTintColor: Colors.textPrimary,
+        headerTintColor: colors.text,
         headerShadowVisible: false,
         headerRight: () => <NotificationBell />,
       }}

@@ -4,7 +4,8 @@ import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { api } from '../src/lib/api';
 import { useAuth } from '../src/context/AuthContext';
-import { Colors, Fonts, Spacing, FontSize } from '../src/constants/theme';
+import { Fonts, Spacing, FontSize } from '../src/constants/theme';
+import { makeStyles } from '../src/constants/makeStyles';
 import { SkeletonRows } from '../src/components/Skeleton';
 import { ErrorState, errorText } from '../src/components/ErrorState';
 import { ScreenHeader } from '../src/components/ScreenHeader';
@@ -14,6 +15,7 @@ import { Button, Field, Toggle } from '../src/components/form';
 const STEPS = ['Your craft', 'Home base', 'Nearby calls'];
 
 export default function OnboardingScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const { user, refreshUser } = useAuth();
   const [crafts, setCrafts] = useState<CraftsByDepartment | null>(null);
@@ -141,14 +143,14 @@ export default function OnboardingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
   content: { padding: Spacing.lg, paddingBottom: 60 },
-  stepNo: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.brass },
-  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.title, color: Colors.textPrimary, marginTop: Spacing.xs },
-  help: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textSecondary, lineHeight: 20, marginVertical: Spacing.lg },
-  summary: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border, marginTop: Spacing.lg, paddingTop: Spacing.lg },
-  summaryLine: { fontFamily: Fonts.uiMedium, fontSize: FontSize.md, color: Colors.textPrimary, marginBottom: Spacing.xs },
-  error: { fontFamily: Fonts.ui, color: Colors.error, fontSize: FontSize.sm, marginBottom: Spacing.md },
+  stepNo: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.amberText },
+  title: { fontFamily: Fonts.displayBold, fontSize: FontSize.title, color: c.text, marginTop: Spacing.xs },
+  help: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.textMuted, lineHeight: 20, marginVertical: Spacing.lg },
+  summary: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border, marginTop: Spacing.lg, paddingTop: Spacing.lg },
+  summaryLine: { fontFamily: Fonts.uiMedium, fontSize: FontSize.md, color: c.text, marginBottom: Spacing.xs },
+  error: { fontFamily: Fonts.ui, color: c.error, fontSize: FontSize.sm, marginBottom: Spacing.md },
   actions: { flexDirection: 'row', marginTop: Spacing.lg },
-});
+}));

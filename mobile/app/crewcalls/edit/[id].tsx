@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { api, CrewCall, CrewCallInput } from '../../../src/lib/api';
-import { Colors } from '../../../src/constants/theme';
+import { makeStyles } from '../../../src/constants/makeStyles';
 import { SkeletonRows } from '../../../src/components/Skeleton';
 import { ErrorState, errorText } from '../../../src/components/ErrorState';
 import { ScreenHeader } from '../../../src/components/ScreenHeader';
@@ -10,6 +10,7 @@ import { CrewCallForm } from '../../../src/components/CrewCallForm';
 import { CraftsByDepartment } from '../../../src/components/CraftPicker';
 
 export default function EditCrewCallScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [crafts, setCrafts] = useState<CraftsByDepartment | null>(null);
@@ -44,4 +45,4 @@ export default function EditCrewCallScreen() {
   );
 }
 
-const styles = StyleSheet.create({ container: { flex: 1, backgroundColor: Colors.background } });
+const useStyles = makeStyles((c) => ({ container: { flex: 1, backgroundColor: c.bg } }));

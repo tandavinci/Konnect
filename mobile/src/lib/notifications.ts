@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import { EAS_PROJECT_ID } from '../constants/config';
 import { api, PushPlatform } from './api';
 import { storageGet, storageSet, storageRemove } from './storage';
+import { darkColors } from '../constants/theme';
 
 const PUSH_TOKEN_KEY = 'konnect_push_token';
 
@@ -111,7 +112,7 @@ export async function setupNotificationChannel() {
       name: 'Konnect',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#C8553D',
+      lightColor: darkColors.primary,
     });
   }
 }

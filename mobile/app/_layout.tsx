@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, useColorScheme } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -14,7 +14,8 @@ import { AuthProvider } from '../src/context/AuthContext';
 import { setupNotificationChannel, routeForNotification } from '../src/lib/notifications';
 import { storageGet, storageSet } from '../src/lib/storage';
 import { CONFIG_ERROR } from '../src/constants/config';
-import { Colors, Fonts, FontSize, Spacing } from '../src/constants/theme';
+import { Fonts, FontSize, Spacing } from '../src/constants/theme';
+import { ThemeProvider, colorsFor, useTheme } from '../src/context/ThemeContext';
 
 const LAST_TAP_KEY = 'konnect_last_notification_tap';
 
@@ -45,7 +46,22 @@ function NotificationTapRouter() {
   return null;
 }
 
+// Status bar, stack background and status bar text follow the active theme.
+function ThemedStack() {
+  const { colors, scheme } = useTheme();
+  return (
+    <>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} backgroundColor={colors.bg} />
+      <NotificationTapRouter />
+      {/* Pushed screens turn their header on through ScreenHeader; tabs and auth bring their own. */}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
+    </>
+  );
+}
+
 export default function RootLayout() {
+  // The config error screen renders outside the providers, so it reads the system scheme directly.
+  const colors = colorsFor(useColorScheme() === 'light' ? 'light' : 'dark');
   const [fontsLoaded, fontError] = useFonts({
     Fraunces_400Regular,
     Fraunces_600SemiBold,
@@ -63,19 +79,18 @@ export default function RootLayout() {
 
   if (CONFIG_ERROR) {
     return (
-      <View style={{ flex: 1, backgroundColor: Colors.background, justifyContent: 'center', padding: Spacing.xxl }}>
-        <Text style={{ fontFamily: Fonts.display, fontSize: FontSize.xl, color: Colors.textPrimary }}>Konnect isn't set up yet</Text>
-        <Text style={{ fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textSecondary, marginTop: Spacing.sm, lineHeight: 20 }}>{CONFIG_ERROR}</Text>
+      <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: Spacing.xxl }}>
+        <Text style={{ fontFamily: Fonts.display, fontSize: FontSize.xl, color: colors.text }}>Konnect isn't set up yet</Text>
+        <Text style={{ fontFamily: Fonts.ui, fontSize: FontSize.md, color: colors.textMuted, marginTop: Spacing.sm, lineHeight: 20 }}>{CONFIG_ERROR}</Text>
       </View>
     );
   }
 
   return (
     <AuthProvider>
-      <StatusBar style="light" backgroundColor={Colors.background} />
-      <NotificationTapRouter />
-      {/* Pushed screens turn their header on through ScreenHeader; tabs and auth bring their own. */}
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background } }} />
+      <ThemeProvider>
+        <ThemedStack />
+      </ThemeProvider>
     </AuthProvider>
   );
 }

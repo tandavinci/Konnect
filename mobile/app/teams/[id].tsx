@@ -4,7 +4,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api, Team, TeamMember, TeamMessage } from '../../src/lib/api';
 import { subscribeSocket } from '../../src/lib/socket';
 import { useAuth } from '../../src/context/AuthContext';
-import { Colors, Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { Fonts, Spacing, FontSize } from '../../src/constants/theme';
+import { makeStyles } from '../../src/constants/makeStyles';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
@@ -17,6 +18,7 @@ import { Segmented } from '../../src/components/form';
 type TeamDetail = Team & { members: TeamMember[] };
 
 export default function TeamScreen() {
+  const styles = useStyles();
   const { id: teamId } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuth();
@@ -158,17 +160,17 @@ export default function TeamScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
   tabs: { padding: Spacing.lg, paddingBottom: Spacing.sm },
-  description: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textSecondary, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md },
+  description: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.textMuted, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md },
   memberTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  memberName: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: Colors.textPrimary, flex: 1 },
-  role: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: Colors.brass },
-  memberMeta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
-  remove: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: Colors.error, marginTop: Spacing.sm },
-  error: { fontFamily: Fonts.ui, color: Colors.error, fontSize: FontSize.sm, paddingHorizontal: Spacing.lg },
+  memberName: { fontFamily: Fonts.displayBold, fontSize: FontSize.lg, color: c.text, flex: 1 },
+  role: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.amberText },
+  memberMeta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
+  remove: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: c.error, marginTop: Spacing.sm },
+  error: { fontFamily: Fonts.ui, color: c.error, fontSize: FontSize.sm, paddingHorizontal: Spacing.lg },
   list: { padding: Spacing.lg, paddingBottom: Spacing.sm },
   systemMsg: { alignItems: 'center', marginVertical: Spacing.sm },
-  systemMsgText: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary },
-});
+  systemMsgText: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted },
+}));

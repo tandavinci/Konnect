@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api, Skill, Equipment, Availability } from '../src/lib/api';
-import { Colors, Fonts, Spacing, FontSize } from '../src/constants/theme';
+import { Fonts, Spacing, FontSize } from '../src/constants/theme';
+import { makeStyles } from '../src/constants/makeStyles';
 import { SkeletonRows } from '../src/components/Skeleton';
 import { EmptyState } from '../src/components/EmptyState';
 import { ErrorState, errorText } from '../src/components/ErrorState';
@@ -24,6 +25,7 @@ const AVAIL_STATUS = [
 ] as const;
 
 export default function ProfileEditScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const [skills, setSkills] = useState<Skill[]>([]);
   const [gear, setGear] = useState<Equipment[]>([]);
@@ -196,16 +198,16 @@ export default function ProfileEditScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
   content: { paddingBottom: 60 },
-  section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
+  section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: Spacing.md },
-  emptyLine: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textSecondary, lineHeight: 20, marginBottom: Spacing.md },
-  help: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginBottom: Spacing.md },
-  gearRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
-  gearName: { fontFamily: Fonts.uiMedium, fontSize: FontSize.md, color: Colors.textPrimary },
-  gearMeta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
-  remove: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: Colors.error, padding: Spacing.sm },
-  error: { fontFamily: Fonts.ui, color: Colors.error, fontSize: FontSize.sm, padding: Spacing.lg },
-});
+  emptyLine: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.textMuted, lineHeight: 20, marginBottom: Spacing.md },
+  help: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginBottom: Spacing.md },
+  gearRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
+  gearName: { fontFamily: Fonts.uiMedium, fontSize: FontSize.md, color: c.text },
+  gearMeta: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
+  remove: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: c.error, padding: Spacing.sm },
+  error: { fontFamily: Fonts.ui, color: c.error, fontSize: FontSize.sm, padding: Spacing.lg },
+}));

@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../src/lib/api';
-import { Colors, Fonts, Spacing, FontSize } from '../src/constants/theme';
+import { Fonts, Spacing, FontSize } from '../src/constants/theme';
+import { makeStyles } from '../src/constants/makeStyles';
+import { useTheme } from '../src/context/ThemeContext';
 import { SkeletonRows } from '../src/components/Skeleton';
 import { EmptyState } from '../src/components/EmptyState';
 import { ErrorState, errorText } from '../src/components/ErrorState';
@@ -46,6 +48,8 @@ function iconFor(type: NotificationType): keyof typeof Ionicons.glyphMap {
 }
 
 export default function NotificationsScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -99,7 +103,7 @@ export default function NotificationsScreen() {
       title="Notifications"
       headerRight={hasUnread ? () => (
         <TouchableOpacity onPress={markAllRead} style={{ marginRight: Spacing.lg }}>
-          <Text style={{ color: Colors.primary, fontFamily: Fonts.uiMedium, fontSize: FontSize.sm }}>Mark all read</Text>
+          <Text style={{ color: colors.link, fontFamily: Fonts.uiMedium, fontSize: FontSize.sm }}>Mark all read</Text>
         </TouchableOpacity>
       ) : undefined}
     />
@@ -110,7 +114,7 @@ export default function NotificationsScreen() {
 
   const renderItem = ({ item }: { item: Notification }) => (
     <ListRow style={styles.row} onPress={() => markRead(item.id)}>
-      <Ionicons name={iconFor(item.type)} size={22} color={item.read_at ? Colors.textSecondary : Colors.primary} style={styles.icon} />
+      <Ionicons name={iconFor(item.type)} size={22} color={item.read_at ? colors.textMuted : colors.primary} style={styles.icon} />
       <View style={styles.content}>
         <Text style={[styles.title, !item.read_at && styles.titleUnread]}>{item.title}</Text>
         {item.body && <Text style={styles.body} numberOfLines={2}>{item.body}</Text>}
@@ -127,21 +131,21 @@ export default function NotificationsScreen() {
         data={notifications}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         ListEmptyComponent={<EmptyState title="Nothing new" help="Raves, pitches and crew calls show up here." />}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((c) => ({
+  container: { flex: 1, backgroundColor: c.bg },
   row: { flexDirection: 'row', alignItems: 'center' },
   icon: { marginRight: Spacing.md },
   content: { flex: 1 },
-  title: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: Colors.textPrimary },
+  title: { fontFamily: Fonts.ui, fontSize: FontSize.md, color: c.text },
   titleUnread: { fontFamily: Fonts.uiBold },
-  body: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
-  time: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: Spacing.xs },
-  unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.primary, marginLeft: Spacing.sm },
-});
+  body: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: 2 },
+  time: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted, marginTop: Spacing.xs },
+  unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary, marginLeft: Spacing.sm },
+}));

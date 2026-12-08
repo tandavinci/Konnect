@@ -1,18 +1,75 @@
-export const Colors = {
-  primary: '#C8553D',
-  primaryDark: '#B24A34',
-  onPrimary: '#14110F',
-  secondary: '#C9A45C',
-  brass: '#C9A45C',
-  background: '#14110F',
-  surface: '#1C1815',
-  surfaceLight: '#262019',
-  textPrimary: '#F2EBDD',
-  textSecondary: '#A39A8B',
-  border: '#2E2822',
-  success: '#7A9A6B',
-  warning: '#C9A45C',
-  error: '#D4604A',
+// Colours copied from design/tokens.json (frontend npm run check:contrast fails if they drift).
+// Read them through useTheme() or makeStyles(); there is no static colour object.
+export interface ThemeColors {
+  bg: string;
+  surface: string;
+  surface2: string;
+  border: string;
+  borderStrong: string;
+  primary: string;
+  primaryHover: string;
+  onPrimary: string;
+  navy: string;
+  navyTint: string;
+  onNavy: string;
+  amber: string;
+  onAmber: string;
+  amberText: string;
+  text: string;
+  textMuted: string;
+  link: string;
+  success: string;
+  warning: string;
+  error: string;
+  scrim: string;
+}
+
+export const darkColors: ThemeColors = {
+  bg: '#000000',
+  surface: '#0D0D0F',
+  surface2: '#18181B',
+  border: '#222326',
+  borderStrong: '#62646C',
+  primary: '#FE5000',
+  primaryHover: '#E94800',
+  onPrimary: '#000000',
+  navy: '#13294B',
+  navyTint: 'rgba(19,41,75,0.5)',
+  onNavy: '#F7F6F2',
+  amber: '#FF9E1B',
+  onAmber: '#0A0A0C',
+  amberText: '#FF9E1B',
+  text: '#F7F6F2',
+  textMuted: '#8E9099',
+  link: '#FE5000',
+  success: '#4ADE80',
+  warning: '#FF9E1B',
+  error: '#FF6B6B',
+  scrim: 'rgba(0,0,0,0.7)',
+};
+
+export const lightColors: ThemeColors = {
+  bg: '#FAF9F5',
+  surface: '#FFFFFF',
+  surface2: '#F3F1EA',
+  border: '#E5E3DC',
+  borderStrong: '#8E8B80',
+  primary: '#FE5000',
+  primaryHover: '#E94800',
+  onPrimary: '#000000',
+  navy: '#13294B',
+  navyTint: 'rgba(19,41,75,0.08)',
+  onNavy: '#FFFFFF',
+  amber: '#FF9E1B',
+  onAmber: '#0A0A0C',
+  amberText: '#8A5A00',
+  text: '#0A0A0C',
+  textMuted: '#686A73',
+  link: '#13294B',
+  success: '#1B7F3B',
+  warning: '#8A5A00',
+  error: '#C62828',
+  scrim: 'rgba(10,10,12,0.5)',
 };
 export const Fonts = {
   display: 'Fraunces_400Regular',
