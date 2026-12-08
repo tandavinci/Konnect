@@ -1,12 +1,18 @@
-import { query } from '../config/database';
+import { query, withTransaction } from '../config/database';
 import { AppError } from '../middleware/errorHandler';
 import { AuthPayload } from '../middleware/auth';
+import { consumeDaily } from '../middleware/redisRateLimit';
 import { PaginationParams } from '../utils/pagination';
 import { notificationService } from './notification.service';
+import { userService } from './user.service';
+
+// Crew calls per day for Free users with >= 5 Raves. Pro/Studio are unlimited.
+const CREW_CALLS_PER_DAY_FREE = 10;
 
 export class CrewCallService {
   /**
    * Create a new Crew Call and trigger matching + notifications.
+   * Tier and Rave count are read live from the database, not from the JWT.
    */
   async createCrewCall(user: AuthPayload, data: {
     title: string;
@@ -25,38 +31,62 @@ export class CrewCallService {
     budget_notes?: string;
     urgency?: string;
   }) {
-    // Shield check: same as job posting
-    if (user.accountTier === 0 && user.totalRaves < 5) {
-      throw new AppError(403, 'You need 5 Raves to post a crew call. Collect Raves on your work, or upgrade to Pro.', 'INSUFFICIENT_RAVES');
+    if (data.start_date > data.end_date) {
+      throw new AppError(400, 'The end date can\'t be before the start date.', 'VALIDATION_ERROR');
     }
 
-    const locationPoint = (data.latitude && data.longitude)
-      ? `ST_MakePoint(${data.longitude}, ${data.latitude})::geography`
-      : 'NULL';
+    // Shield check: same as job posting, on live values
+    const shield = await userService.getLiveShield(user.userId);
+    let refund: () => Promise<void> = async () => {};
+    if (shield.accountTier === 0) {
+      if (shield.totalRaves < 5) {
+        throw new AppError(403, 'You need 5 Raves to post a crew call. Collect Raves on your work, or upgrade to Pro.', 'INSUFFICIENT_RAVES');
+      }
+      refund = await consumeDaily(
+        'crew_calls',
+        user.userId,
+        CREW_CALLS_PER_DAY_FREE,
+        'You\'ve posted 10 crew calls today. Try again tomorrow, or upgrade to Pro for no limit.'
+      );
+    }
 
-    const result = await query(
-      `INSERT INTO crew_calls (
-        poster_id, title, description, target_craft_id,
-        required_skills, required_equipment,
-        start_date, end_date,
-        location_city, location_state, location_coordinates, radius_km,
-        day_rate, budget_notes, urgency, expires_at
-      ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-        ${locationPoint}, $11, $12, $13, $14,
-        ($8::date + interval '1 day')
-      ) RETURNING *`,
-      [
-        user.userId, data.title, data.description || null, data.target_craft_id,
-        data.required_skills || [], data.required_equipment || [],
-        data.start_date, data.end_date,
-        data.location_city || null, data.location_state || null,
-        data.radius_km || 50, data.day_rate || null, data.budget_notes || null,
-        data.urgency || 'normal',
-      ]
-    );
+    // 0 is a valid coordinate, so test for null/undefined, not truthiness.
+    // Values are bound parameters; nothing user-supplied is put into the SQL text.
+    const hasPoint = data.latitude != null && data.longitude != null;
+    const longitude = hasPoint ? data.longitude : null;
+    const latitude = hasPoint ? data.latitude : null;
 
-    const crewCall = result.rows[0];
+    let crewCall;
+    try {
+      const result = await query(
+        `INSERT INTO crew_calls (
+          poster_id, title, description, target_craft_id,
+          required_skills, required_equipment,
+          start_date, end_date,
+          location_city, location_state, location_coordinates, radius_km,
+          day_rate, budget_notes, urgency, expires_at
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7::date, $8::date, $9, $10,
+          CASE WHEN $11::float8 IS NULL OR $12::float8 IS NULL THEN NULL
+               ELSE ST_SetSRID(ST_MakePoint($11::float8, $12::float8), 4326)::geography END,
+          $13, $14, $15, $16,
+          ($8::date + interval '1 day')
+        ) RETURNING *`,
+        [
+          user.userId, data.title, data.description || null, data.target_craft_id,
+          data.required_skills || [], data.required_equipment || [],
+          data.start_date, data.end_date,
+          data.location_city || null, data.location_state || null,
+          longitude, latitude,
+          data.radius_km || 50, data.day_rate || null, data.budget_notes || null,
+          data.urgency || 'normal',
+        ]
+      );
+      crewCall = result.rows[0];
+    } catch (err) {
+      await refund();
+      throw err;
+    }
 
     // Find matching candidates and notify them (async, non-blocking)
     this.findAndNotifyMatches(crewCall).catch((err) => {
@@ -67,79 +97,95 @@ export class CrewCallService {
   }
 
   /**
-   * Smart matching engine: find candidates matching the crew call criteria.
-   * Matches on: craft + skills overlap + equipment overlap + location radius + availability
+   * Matching preview for the poster of a crew call.
    */
-  async findMatchingCandidates(crewCallId: string, limit: number = 50) {
-    const callResult = await query(`SELECT * FROM crew_calls WHERE id = $1`, [crewCallId]);
-    if (callResult.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
-    const call = callResult.rows[0];
-
-    // Build the matching query with scoring
-    let matchQuery = `
-      SELECT DISTINCT u.id, u.full_name, u.total_raves,
-             up.headshot_url,
-             ct.craft_name, ct.department,
-             ul.home_city, ul.home_state,
-             -- Match scoring
-             CASE WHEN up.primary_craft_id = $2 THEN 50 ELSE 0 END AS craft_score,
-             COALESCE((
-               SELECT COUNT(*) FROM user_skills us
-               WHERE us.user_id = u.id AND LOWER(us.skill_name) = ANY($3::text[])
-             ), 0) * 10 AS skill_score,
-             COALESCE((
-               SELECT COUNT(*) FROM user_equipment ue
-               WHERE ue.user_id = u.id AND LOWER(ue.equipment_name) = ANY($4::text[])
-             ), 0) * 15 AS equipment_score,
-             CASE WHEN EXISTS(
-               SELECT 1 FROM user_availability ua
-               WHERE ua.user_id = u.id
-                 AND ua.status = 'available'
-                 AND ua.available_from <= $5::date
-                 AND ua.available_to >= $6::date
-             ) THEN 20 ELSE 0 END AS availability_score
-      FROM users u
-      LEFT JOIN user_profiles up ON up.user_id = u.id
-      LEFT JOIN crafts_taxonomy ct ON ct.id = up.primary_craft_id
-      LEFT JOIN user_locations ul ON ul.user_id = u.id
-      WHERE u.id != $1
-        AND up.primary_craft_id = $2`;
-
-    const params: any[] = [
-      call.poster_id,
-      call.target_craft_id,
-      (call.required_skills || []).map((s: string) => s.toLowerCase()),
-      (call.required_equipment || []).map((e: string) => e.toLowerCase()),
-      call.start_date,
-      call.end_date,
-    ];
-
-    // Add location filter if coordinates provided
-    if (call.location_coordinates) {
-      matchQuery += ` AND ul.live_coordinates IS NOT NULL
-        AND ST_DWithin(ul.live_coordinates, $${params.length + 1}::geography, $${params.length + 2})`;
-      params.push(call.location_coordinates, (call.radius_km || 50) * 1000);
+  async getMatchesForPoster(userId: string, crewCallId: string) {
+    const call = await query(`SELECT poster_id FROM crew_calls WHERE id = $1`, [crewCallId]);
+    if (call.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
+    if (call.rows[0].poster_id !== userId) {
+      throw new AppError(403, 'Only the person who posted this call can see its matches.', 'FORBIDDEN');
     }
-
-    matchQuery += `
-      ORDER BY (
-        CASE WHEN up.primary_craft_id = $2 THEN 50 ELSE 0 END +
-        COALESCE((SELECT COUNT(*) FROM user_skills us WHERE us.user_id = u.id AND LOWER(us.skill_name) = ANY($3::text[])), 0) * 10 +
-        COALESCE((SELECT COUNT(*) FROM user_equipment ue WHERE ue.user_id = u.id AND LOWER(ue.equipment_name) = ANY($4::text[])), 0) * 15
-      ) DESC, u.total_raves DESC
-      LIMIT $${params.length + 1}`;
-    params.push(limit);
-
-    const result = await query(matchQuery, params);
-
-    return result.rows.map((row) => ({
-      ...row,
-      match_score: Number(row.craft_score) + Number(row.skill_score) + Number(row.equipment_score) + Number(row.availability_score),
-    }));
+    return this.findMatchingCandidates(crewCallId);
   }
 
   /**
-   * Find matches and send push notifications to them.
+   * Smart matching engine: find candidates matching the crew call criteria.
+   * Hard filters: craft, availability covering the call dates, and (when the call
+   * has a location) live coordinates inside the radius.
+   * Skills and gear overlap add to the score.
+   */
+  async findMatchingCandidates(crewCallId: string, limit: number = 50) {
+    const callResult = await query(
+      `SELECT poster_id, target_craft_id, required_skills, required_equipment,
+              start_date, end_date, radius_km, (location_coordinates IS NOT NULL) AS has_location
+       FROM crew_calls WHERE id = $1`,
+      [crewCallId]
+    );
+    if (callResult.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
+    const call = callResult.rows[0];
+
+    const params: any[] = [
+      call.poster_id,                                                         // $1
+      call.target_craft_id,                                                   // $2
+      (call.required_skills || []).map((s: string) => s.toLowerCase()),       // $3
+      (call.required_equipment || []).map((e: string) => e.toLowerCase()),    // $4
+      call.start_date,                                                        // $5
+      call.end_date,                                                          // $6
+    ];
+
+    let locationFilter = '';
+    if (call.has_location) {
+      params.push(crewCallId, (call.radius_km || 50) * 1000);
+      locationFilter = `AND ul.live_coordinates IS NOT NULL
+        AND ST_DWithin(
+          ul.live_coordinates,
+          (SELECT location_coordinates FROM crew_calls WHERE id = $${params.length - 1}::uuid),
+          $${params.length}::float8
+        )`;
+    }
+
+    params.push(limit);
+    const limitParam = `$${params.length}`;
+
+    // Availability is a filter: the candidate needs an 'available' row covering every call date.
+    const matchQuery = `
+      SELECT s.*,
+             (s.craft_score + s.skill_score + s.equipment_score + s.availability_score)::int AS match_score
+      FROM (
+        SELECT u.id, u.full_name, u.total_raves,
+               up.headshot_url,
+               ct.craft_name, ct.department,
+               ul.home_city, ul.home_state,
+               50 AS craft_score,
+               (SELECT COUNT(*)::int FROM user_skills us
+                 WHERE us.user_id = u.id AND LOWER(us.skill_name) = ANY($3::text[])) * 10 AS skill_score,
+               (SELECT COUNT(*)::int FROM user_equipment ue
+                 WHERE ue.user_id = u.id AND LOWER(ue.equipment_name) = ANY($4::text[])) * 15 AS equipment_score,
+               20 AS availability_score
+        FROM users u
+        JOIN user_profiles up ON up.user_id = u.id
+        LEFT JOIN crafts_taxonomy ct ON ct.id = up.primary_craft_id
+        LEFT JOIN user_locations ul ON ul.user_id = u.id
+        WHERE u.id != $1
+          AND up.primary_craft_id = $2
+          AND EXISTS (
+            SELECT 1 FROM user_availability ua
+            WHERE ua.user_id = u.id
+              AND ua.status = 'available'
+              AND ua.available_from <= $5::date
+              AND ua.available_to >= $6::date
+          )
+          ${locationFilter}
+      ) s
+      ORDER BY match_score DESC, s.total_raves DESC, s.id
+      LIMIT ${limitParam}`;
+
+    const result = await query(matchQuery, params);
+    return result.rows;
+  }
+
+  /**
+   * Find matches and notify them (stored notification plus live event).
    */
   private async findAndNotifyMatches(crewCall: any) {
     const matches = await this.findMatchingCandidates(crewCall.id, 20);
@@ -147,10 +193,10 @@ export class CrewCallService {
     for (const match of matches) {
       await notificationService.create({
         userId: match.id,
-        type: 'rave_received', // reusing type for now — could add 'crew_call_match'
+        type: 'CREW_CALL_INVITE',
         title: `Crew call near you: ${match.craft_name}`,
         body: `"${crewCall.title}" needs a ${match.craft_name}. Open it to apply with one tap.`,
-        data: { crewCallId: crewCall.id, type: 'crew_call_match' },
+        data: { crewCallId: crewCall.id, crew_call_id: crewCall.id, type: 'CREW_CALL_INVITE' },
       });
     }
   }
@@ -159,34 +205,64 @@ export class CrewCallService {
    * One-tap apply to a crew call.
    */
   async applyToCrewCall(userId: string, crewCallId: string, dayRate?: string, note?: string) {
-    // Verify crew call exists and is open
-    const call = await query(`SELECT id, status, poster_id, title FROM crew_calls WHERE id = $1`, [crewCallId]);
-    if (call.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
-    if (call.rows[0].status !== 'OPEN') throw new AppError(400, 'This crew call is closed.', 'CREW_CALL_CLOSED');
-    if (call.rows[0].poster_id === userId) throw new AppError(400, 'You can\'t apply to your own crew call.', 'SELF_APPLY');
+    let application: any;
+    let call: any;
 
     try {
-      const result = await query(
-        `INSERT INTO crew_call_applications (crew_call_id, applicant_id, day_rate, note)
-         VALUES ($1, $2, $3, $4) RETURNING *`,
-        [crewCallId, userId, dayRate || null, note || null]
-      );
+      ({ application, call } = await withTransaction(async (client) => {
+        // Lock the call so two applicants can't both take the last slot
+        const found = await client.query(
+          `SELECT id, status, poster_id, title, max_applicants, expires_at
+           FROM crew_calls WHERE id = $1 FOR UPDATE`,
+          [crewCallId]
+        );
+        if (found.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
+        const row = found.rows[0];
 
-      // Notify the poster
-      const applicant = await query(`SELECT full_name FROM users WHERE id = $1`, [userId]);
-      notificationService.create({
-        userId: call.rows[0].poster_id,
-        type: 'comment_on_job',
-        title: 'New application on your crew call',
-        body: `${applicant.rows[0]?.full_name || 'Someone'} applied for "${call.rows[0].title}"`,
-        data: { crewCallId, applicantId: userId, type: 'crew_call_application' },
-      }).catch(() => {});
+        if (row.status !== 'OPEN') throw new AppError(400, 'This crew call is closed.', 'CREW_CALL_CLOSED');
+        if (row.expires_at && new Date(row.expires_at) <= new Date()) {
+          throw new AppError(400, 'This crew call has expired.', 'CREW_CALL_EXPIRED');
+        }
+        if (row.poster_id === userId) throw new AppError(400, 'You can\'t apply to your own crew call.', 'SELF_APPLY');
 
-      return result.rows[0];
+        if (row.max_applicants != null) {
+          const count = await client.query(
+            `SELECT COUNT(*)::int AS n FROM crew_call_applications
+             WHERE crew_call_id = $1 AND status <> 'withdrawn'`,
+            [crewCallId]
+          );
+          if (count.rows[0].n >= row.max_applicants) {
+            throw new AppError(409, 'This crew call has all the applications it can take.', 'CREW_CALL_FULL');
+          }
+        }
+
+        const inserted = await client.query(
+          `INSERT INTO crew_call_applications (crew_call_id, applicant_id, day_rate, note)
+           VALUES ($1, $2, $3, $4) RETURNING *`,
+          [crewCallId, userId, dayRate || null, note || null]
+        );
+        return { application: inserted.rows[0], call: row };
+      }));
     } catch (err: any) {
       if (err.code === '23505') throw new AppError(409, 'You\'ve already applied to this crew call.', 'ALREADY_APPLIED');
       throw err;
     }
+
+    // Notify the poster
+    const applicant = await query(`SELECT full_name FROM users WHERE id = $1`, [userId]);
+    notificationService.create({
+      userId: call.poster_id,
+      type: 'CREW_CALL_APPLICATION',
+      title: 'New application on your crew call',
+      body: `${applicant.rows[0]?.full_name || 'Someone'} applied for "${call.title}"`,
+      data: {
+        crewCallId, crew_call_id: crewCallId,
+        applicationId: application.id, application_id: application.id,
+        applicantId: userId, type: 'CREW_CALL_APPLICATION',
+      },
+    }).catch(() => {});
+
+    return application;
   }
 
   /**
@@ -215,11 +291,15 @@ export class CrewCallService {
   }
 
   /**
-   * Accept/reject an application.
+   * Accept/reject an application. Only a pending application can be answered, once.
    */
   async respondToApplication(applicationId: string, userId: string, accept: boolean) {
+    if (typeof accept !== 'boolean') {
+      throw new AppError(400, 'Say whether to accept or decline.', 'VALIDATION_ERROR');
+    }
+
     const app = await query(
-      `SELECT cca.*, cc.poster_id, cc.title
+      `SELECT cca.id, cca.applicant_id, cca.crew_call_id, cc.poster_id, cc.title
        FROM crew_call_applications cca
        JOIN crew_calls cc ON cc.id = cca.crew_call_id
        WHERE cca.id = $1`,
@@ -229,25 +309,31 @@ export class CrewCallService {
     if (app.rows[0].poster_id !== userId) throw new AppError(403, 'Only the person who posted this call can respond.', 'FORBIDDEN');
 
     const status = accept ? 'accepted' : 'rejected';
-    await query(
-      `UPDATE crew_call_applications SET status = $1, responded_at = NOW() WHERE id = $2`,
+    const updated = await query(
+      `UPDATE crew_call_applications SET status = $1, responded_at = NOW()
+       WHERE id = $2 AND status = 'pending' RETURNING id`,
       [status, applicationId]
     );
+    if (updated.rows.length === 0) {
+      throw new AppError(409, 'You\'ve already responded to this application.', 'ALREADY_RESPONDED');
+    }
 
-    // Notify the applicant
+    const type = accept ? 'CREW_CALL_ACCEPTED' : 'CREW_CALL_REJECTED';
     notificationService.create({
       userId: app.rows[0].applicant_id,
-      type: 'rave_received',
+      type,
       title: accept ? `You're booked: ${app.rows[0].title}` : 'Update on your application',
       body: accept
         ? `You're confirmed for "${app.rows[0].title}". The poster will be in touch with call times.`
         : `They went with someone else for "${app.rows[0].title}". New calls near you will show up here.`,
-      data: { crewCallId: app.rows[0].crew_call_id, type: accept ? 'application_accepted' : 'application_rejected' },
+      data: {
+        crewCallId: app.rows[0].crew_call_id, crew_call_id: app.rows[0].crew_call_id,
+        applicationId, application_id: applicationId, type,
+      },
     }).catch(() => {});
 
     return { status };
   }
-
   /**
    * Get open crew calls (filterable by craft, location, date).
    */

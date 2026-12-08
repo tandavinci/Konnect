@@ -1,97 +1,30 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { authenticate } from '../middleware';
+import { authenticate, validate } from '../middleware';
 import { crewCallService } from '../services/crewcall.service';
 import { success, created } from '../utils/response';
 import { parsePagination, paginatedResponse } from '../utils/pagination';
+import {
+  createCrewCallSchema,
+  crewCallListQuerySchema,
+  uuidIdParamsSchema,
+  applicationIdParamsSchema,
+  applyToCrewCallSchema,
+  respondToApplicationSchema,
+} from '../validators/crewcall.validators';
+import {
+  addSkillSchema,
+  addEquipmentSchema,
+  setAvailabilitySchema,
+  skillIdParamsSchema,
+  equipmentIdParamsSchema,
+} from '../validators/profile.validators';
 
 const router = Router();
 
-// ===== CREW CALLS =====
+// Route order matters: every fixed path (/my/..., /profile/..., /applications/...)
+// is declared before the /:id routes, or Express would treat "my" and "profile" as an id.
 
-/**
- * POST /api/v1/crew-calls
- * Create a new Crew Call. Triggers matching + notifications.
- */
-router.post('/', authenticate, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const crewCall = await crewCallService.createCrewCall(req.user!, req.body);
-    return created(res, crewCall);
-  } catch (err) { next(err); }
-});
-
-/**
- * GET /api/v1/crew-calls
- * List open crew calls with optional filters.
- */
-router.get('/', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const pagination = parsePagination(req.query as any);
-    const filters = {
-      craft_id: req.query.craft_id ? parseInt(req.query.craft_id as string, 10) : undefined,
-      city: req.query.city as string | undefined,
-      urgency: req.query.urgency as string | undefined,
-    };
-    const { data, total } = await crewCallService.getCrewCalls(pagination, filters);
-    return success(res, paginatedResponse(data, total, pagination));
-  } catch (err) { next(err); }
-});
-
-/**
- * GET /api/v1/crew-calls/:id
- * Get full details for a crew call.
- */
-router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const crewCall = await crewCallService.getCrewCallById(req.params.id);
-    return success(res, crewCall);
-  } catch (err) { next(err); }
-});
-
-/**
- * GET /api/v1/crew-calls/:id/matches
- * Get matching candidates for a crew call (poster only preview).
- */
-router.get('/:id/matches', authenticate, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const matches = await crewCallService.findMatchingCandidates(req.params.id);
-    return success(res, matches);
-  } catch (err) { next(err); }
-});
-
-/**
- * POST /api/v1/crew-calls/:id/apply
- * One-tap apply to a crew call.
- */
-router.post('/:id/apply', authenticate, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { day_rate, note } = req.body;
-    const application = await crewCallService.applyToCrewCall(req.user!.userId, req.params.id, day_rate, note);
-    return created(res, application);
-  } catch (err) { next(err); }
-});
-
-/**
- * GET /api/v1/crew-calls/:id/applications
- * Get all applications for a crew call (poster only).
- */
-router.get('/:id/applications', authenticate, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const applications = await crewCallService.getApplications(req.params.id, req.user!.userId);
-    return success(res, applications);
-  } catch (err) { next(err); }
-});
-
-/**
- * PATCH /api/v1/crew-calls/applications/:appId
- * Accept or reject an application.
- */
-router.patch('/applications/:appId', authenticate, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { accept } = req.body; // boolean
-    const result = await crewCallService.respondToApplication(req.params.appId, req.user!.userId, accept);
-    return success(res, result);
-  } catch (err) { next(err); }
-});
+// ===== MY APPLICATIONS =====
 
 /**
  * GET /api/v1/crew-calls/my/applications
@@ -121,7 +54,7 @@ router.get('/profile/skills', authenticate, async (req: Request, res: Response, 
  * POST /api/v1/crew-calls/profile/skills
  * Add a skill tag.
  */
-router.post('/profile/skills', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/profile/skills', authenticate, validate(addSkillSchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { skill_name, category } = req.body;
     const skill = await crewCallService.addSkill(req.user!.userId, skill_name, category);
@@ -133,7 +66,7 @@ router.post('/profile/skills', authenticate, async (req: Request, res: Response,
  * DELETE /api/v1/crew-calls/profile/skills/:skillId
  * Remove a skill tag.
  */
-router.delete('/profile/skills/:skillId', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.delete('/profile/skills/:skillId', authenticate, validate(skillIdParamsSchema, 'params'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await crewCallService.removeSkill(req.user!.userId, req.params.skillId);
     return success(res, result);
@@ -155,7 +88,7 @@ router.get('/profile/equipment', authenticate, async (req: Request, res: Respons
  * POST /api/v1/crew-calls/profile/equipment
  * Add equipment.
  */
-router.post('/profile/equipment', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/profile/equipment', authenticate, validate(addEquipmentSchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const equipment = await crewCallService.addEquipment(req.user!.userId, req.body);
     return created(res, equipment);
@@ -166,7 +99,7 @@ router.post('/profile/equipment', authenticate, async (req: Request, res: Respon
  * DELETE /api/v1/crew-calls/profile/equipment/:equipmentId
  * Remove equipment.
  */
-router.delete('/profile/equipment/:equipmentId', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.delete('/profile/equipment/:equipmentId', authenticate, validate(equipmentIdParamsSchema, 'params'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await crewCallService.removeEquipment(req.user!.userId, req.params.equipmentId);
     return success(res, result);
@@ -177,7 +110,7 @@ router.delete('/profile/equipment/:equipmentId', authenticate, async (req: Reque
  * POST /api/v1/crew-calls/profile/availability
  * Set availability for a date range.
  */
-router.post('/profile/availability', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/profile/availability', authenticate, validate(setAvailabilitySchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const availability = await crewCallService.setAvailability(req.user!.userId, req.body);
     return created(res, availability);
@@ -192,6 +125,106 @@ router.get('/profile/availability', authenticate, async (req: Request, res: Resp
   try {
     const availability = await crewCallService.getUserAvailability(req.user!.userId);
     return success(res, availability);
+  } catch (err) { next(err); }
+});
+
+// ===== APPLICATIONS (respond) =====
+
+/**
+ * PATCH /api/v1/crew-calls/applications/:appId
+ * Accept or reject a pending application (poster only).
+ */
+router.patch(
+  '/applications/:appId',
+  authenticate,
+  validate(applicationIdParamsSchema, 'params'),
+  validate(respondToApplicationSchema, 'body'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await crewCallService.respondToApplication(req.params.appId, req.user!.userId, req.body.accept);
+      return success(res, result);
+    } catch (err) { next(err); }
+  }
+);
+
+// ===== CREW CALLS =====
+
+/**
+ * POST /api/v1/crew-calls
+ * Create a new Crew Call. Triggers matching + notifications.
+ */
+router.post('/', authenticate, validate(createCrewCallSchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const crewCall = await crewCallService.createCrewCall(req.user!, req.body);
+    return created(res, crewCall);
+  } catch (err) { next(err); }
+});
+
+/**
+ * GET /api/v1/crew-calls
+ * List open crew calls with optional filters.
+ */
+router.get('/', validate(crewCallListQuerySchema, 'query'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const pagination = parsePagination(req.query as any);
+    const filters = {
+      craft_id: req.query.craft_id ? parseInt(req.query.craft_id as string, 10) : undefined,
+      city: req.query.city as string | undefined,
+      urgency: req.query.urgency as string | undefined,
+    };
+    const { data, total } = await crewCallService.getCrewCalls(pagination, filters);
+    return success(res, paginatedResponse(data, total, pagination));
+  } catch (err) { next(err); }
+});
+
+/**
+ * GET /api/v1/crew-calls/:id
+ * Get full details for a crew call.
+ */
+router.get('/:id', validate(uuidIdParamsSchema, 'params'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const crewCall = await crewCallService.getCrewCallById(req.params.id);
+    return success(res, crewCall);
+  } catch (err) { next(err); }
+});
+
+/**
+ * GET /api/v1/crew-calls/:id/matches
+ * Matching candidates for a crew call. Poster only (403 for anyone else).
+ */
+router.get('/:id/matches', authenticate, validate(uuidIdParamsSchema, 'params'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const matches = await crewCallService.getMatchesForPoster(req.user!.userId, req.params.id);
+    return success(res, matches);
+  } catch (err) { next(err); }
+});
+
+/**
+ * POST /api/v1/crew-calls/:id/apply
+ * One-tap apply to a crew call.
+ */
+router.post(
+  '/:id/apply',
+  authenticate,
+  validate(uuidIdParamsSchema, 'params'),
+  validate(applyToCrewCallSchema, 'body'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { day_rate, note } = req.body;
+      const application = await crewCallService.applyToCrewCall(req.user!.userId, req.params.id, day_rate, note);
+      return created(res, application);
+    } catch (err) { next(err); }
+  }
+);
+
+/**
+ * GET /api/v1/crew-calls/:id/applications
+ * Get all applications for a crew call (poster only).
+ */
+router.get('/:id/applications', authenticate, validate(uuidIdParamsSchema, 'params'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const applications = await crewCallService.getApplications(req.params.id, req.user!.userId);
+    return success(res, applications);
   } catch (err) { next(err); }
 });
 

@@ -11,7 +11,16 @@ function getIO() {
   return _getIO!();
 }
 
-export type NotificationType = 'rave_received' | 'comment_on_job' | 'message_received';
+export type NotificationType =
+  | 'rave_received'
+  | 'comment_on_job'
+  | 'message_received'
+  | 'CREW_CALL_INVITE'       // a crew call matched you
+  | 'CREW_CALL_APPLICATION'  // someone applied to your crew call
+  | 'CREW_CALL_ACCEPTED'     // your application was accepted
+  | 'CREW_CALL_REJECTED'     // your application was declined
+  | 'TEAM_FORMED'            // you are on a newly formed team
+  | 'TEAM_MEMBER_ADDED';     // you were added to an existing team
 
 interface CreateNotificationParams {
   userId: string;

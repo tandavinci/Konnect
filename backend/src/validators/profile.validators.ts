@@ -1,0 +1,36 @@
+import { z } from 'zod';
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD');
+
+export const addSkillSchema = z.object({
+  skill_name: z.string().trim().min(1).max(100),
+  category: z.enum(['technical', 'software', 'specialty', 'general']).optional(),
+});
+
+export const addEquipmentSchema = z.object({
+  equipment_name: z.string().trim().min(1).max(150),
+  brand: z.string().trim().max(100).optional(),
+  category: z.enum(['camera', 'lighting', 'grip', 'audio', 'drone', 'lens', 'other']).optional(),
+  owns: z.boolean().optional(),
+});
+
+export const setAvailabilitySchema = z
+  .object({
+    available_from: isoDate,
+    available_to: isoDate,
+    status: z.enum(['available', 'busy', 'tentative']).optional(),
+    day_rate: z.string().trim().max(50).optional(),
+    notes: z.string().max(1000).optional(),
+  })
+  .refine((d) => d.available_from <= d.available_to, {
+    message: 'The end date can\'t be before the start date',
+    path: ['available_to'],
+  });
+
+export const skillIdParamsSchema = z.object({
+  skillId: z.string().uuid('Invalid skill ID'),
+});
+
+export const equipmentIdParamsSchema = z.object({
+  equipmentId: z.string().uuid('Invalid equipment ID'),
+});
