@@ -1,36 +1,31 @@
 import { query } from '../config/database';
-import { redis, isRedisConnected, safeRedisGet } from '../config/redis';
 import { AppError } from '../middleware/errorHandler';
 import { AuthPayload } from '../middleware/auth';
 import { PaginationParams } from '../utils/pagination';
 import { notificationService } from './notification.service';
+import { userService } from './user.service';
+import { consumeDaily } from '../middleware/redisRateLimit';
 
-// Daily limits per tier
-const COMMENT_LIMITS: Record<number, number> = {
-  0: 5,   // Free (<5 raves) - but checked with rave count too
-  1: 15,  // Free (>=5 raves) uses same tier 0 but different limit
-  2: -1,  // Pro - unlimited
-  3: -1,  // Studio - unlimited
-};
-
-const JOB_POST_LIMITS: Record<number, number> = {
-  0: 0,   // Free (<5 raves) - blocked
-  1: 10,  // Free (>=5 raves)
-  2: -1,  // Pro - unlimited
-  3: -1,  // Studio - unlimited
-};
+// Daily allowances. -1 means unlimited.
+const JOB_POSTS_PER_DAY_FREE = 10;       // Free users with >= 5 Raves
+const COMMENTS_PER_DAY_FREE_LOW = 5;     // Free users with < 5 Raves
+const COMMENTS_PER_DAY_FREE_HIGH = 15;   // Free users with >= 5 Raves
 
 export class JobService {
   /**
    * Shield Check: Determines if a user can post a job.
    * Pro/Studio tiers bypass. Free users need >= 5 raves.
+   * Tier and Rave count come from the database, not the JWT.
+   * Returns a function that gives the daily allowance back if the insert fails.
    */
-  private async canPostJob(user: AuthPayload): Promise<void> {
-    // Pro/Studio always allowed
-    if (user.accountTier > 0) return;
+  private async checkJobPostAllowed(userId: string): Promise<() => Promise<void>> {
+    const shield = await userService.getLiveShield(userId);
+
+    // Pro/Studio always allowed, no daily cap
+    if (shield.accountTier > 0) return async () => {};
 
     // Free user must have >= 5 raves
-    if (user.totalRaves < 5) {
+    if (shield.totalRaves < 5) {
       throw new AppError(
         403,
         'You need 5 Raves to post a job. Collect Raves on your work, or upgrade to Pro.',
@@ -38,56 +33,30 @@ export class JobService {
       );
     }
 
-    // Check daily post limit for free users with >= 5 raves
-    const dailyKey = `job_posts:${user.userId}:${new Date().toISOString().split('T')[0]}`;
-    const count = await safeRedisGet(dailyKey);
-
-    if (count && parseInt(count, 10) >= 10) {
-      throw new AppError(
-        429,
-        'You\'ve posted 10 jobs today. Try again tomorrow, or upgrade to Pro for no limit.',
-        'DAILY_LIMIT_REACHED'
-      );
-    }
+    return consumeDaily(
+      'job_posts',
+      userId,
+      JOB_POSTS_PER_DAY_FREE,
+      'You\'ve posted 10 jobs today. Try again tomorrow, or upgrade to Pro for no limit.'
+    );
   }
 
   /**
-   * Check daily comment limit based on tier and rave count.
+   * Use one of today's pitch allowances, based on tier and Rave count read live.
    */
-  private async canComment(user: AuthPayload): Promise<void> {
+  private async consumeCommentAllowance(userId: string): Promise<() => Promise<void>> {
+    const shield = await userService.getLiveShield(userId);
+
     // Pro/Studio: unlimited
-    if (user.accountTier > 0) return;
+    if (shield.accountTier > 0) return async () => {};
 
-    const dailyKey = `comments:${user.userId}:${new Date().toISOString().split('T')[0]}`;
-    const count = await safeRedisGet(dailyKey);
-    const currentCount = count ? parseInt(count, 10) : 0;
-
-    // Free with >= 5 raves: 15/day, Free with < 5 raves: 5/day
-    const limit = user.totalRaves >= 5 ? 15 : 5;
-
-    if (currentCount >= limit) {
-      throw new AppError(
-        429,
-        `You've used all ${limit} pitches for today. Collect more Raves for a higher limit, or upgrade to Pro.`,
-        'DAILY_LIMIT_REACHED'
-      );
-    }
-  }
-
-  /**
-   * Increment daily counter for a user action.
-   */
-  private async incrementDailyCounter(prefix: string, userId: string): Promise<void> {
-    if (!isRedisConnected()) return; // Skip rate limiting if Redis is down
-    const dailyKey = `${prefix}:${userId}:${new Date().toISOString().split('T')[0]}`;
-    try {
-      const pipeline = redis.pipeline();
-      pipeline.incr(dailyKey);
-      pipeline.expire(dailyKey, 86400); // 24 hour TTL
-      await pipeline.exec();
-    } catch {
-      // Non-critical - rate limiting gracefully degrades
-    }
+    const limit = shield.totalRaves >= 5 ? COMMENTS_PER_DAY_FREE_HIGH : COMMENTS_PER_DAY_FREE_LOW;
+    return consumeDaily(
+      'comments',
+      userId,
+      limit,
+      `You've used all ${limit} pitches for today. Collect more Raves for a higher limit, or upgrade to Pro.`
+    );
   }
 
   /**
@@ -97,21 +66,20 @@ export class JobService {
     user: AuthPayload,
     data: { title: string; description: string; target_craft_id: number; location?: string; budget_range?: string }
   ) {
-    await this.canPostJob(user);
+    const refund = await this.checkJobPostAllowed(user.userId);
 
-    const result = await query(
-      `INSERT INTO job_postings (poster_id, target_craft_id, title, description, location, budget_range)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING *`,
-      [user.userId, data.target_craft_id, data.title, data.description, data.location || null, data.budget_range || null]
-    );
-
-    // Track daily posts for free users
-    if (user.accountTier === 0) {
-      await this.incrementDailyCounter('job_posts', user.userId);
+    try {
+      const result = await query(
+        `INSERT INTO job_postings (poster_id, target_craft_id, title, description, location, budget_range)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING *`,
+        [user.userId, data.target_craft_id, data.title, data.description, data.location || null, data.budget_range || null]
+      );
+      return result.rows[0];
+    } catch (err) {
+      await refund();
+      throw err;
     }
-
-    return result.rows[0];
   }
 
   /**
@@ -241,18 +209,21 @@ export class JobService {
       throw new AppError(400, 'You can\'t pitch on your own job.', 'SELF_COMMENT');
     }
 
-    // Check daily limit
-    await this.canComment(user);
+    // Check and use today's allowance (live tier and Raves)
+    const refund = await this.consumeCommentAllowance(user.userId);
 
-    const result = await query(
-      `INSERT INTO public_comments (job_id, commenter_id, comment_text)
-       VALUES ($1, $2, $3)
-       RETURNING *`,
-      [jobId, user.userId, commentText]
-    );
-
-    // Increment daily counter
-    await this.incrementDailyCounter('comments', user.userId);
+    let result;
+    try {
+      result = await query(
+        `INSERT INTO public_comments (job_id, commenter_id, comment_text)
+         VALUES ($1, $2, $3)
+         RETURNING *`,
+        [jobId, user.userId, commentText]
+      );
+    } catch (err) {
+      await refund();
+      throw err;
+    }
 
     // Notify job poster about the new pitch
     if (job.rows[0].poster_id !== user.userId) {

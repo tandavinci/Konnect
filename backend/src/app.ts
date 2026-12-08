@@ -4,7 +4,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import routes from './routes';
 import demoRoutes from './demo/routes';
-import { errorHandler, globalRateLimiter } from './middleware';
+import { errorHandler, globalRateLimiter, demoRateLimiter } from './middleware';
 import { config } from './config';
 import { pool } from './config/database';
 import { isRedisConnected } from './config/redis';
@@ -41,8 +41,6 @@ app.use(express.urlencoded({ extended: true }));
 // Static file serving for uploads
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
-// Global rate limiter
-app.use(globalRateLimiter);
 
 // Health check
 app.get('/health', async (_req, res) => {
@@ -66,9 +64,9 @@ app.get('/health', async (_req, res) => {
 
 // API routes - demo mode uses in-memory data, production uses real DB
 if (isDemoMode) {
-  app.use('/api/v1', demoRoutes);
+  app.use('/api/v1', demoRateLimiter, demoRoutes);
 } else {
-  app.use('/api/v1', routes);
+  app.use('/api/v1', globalRateLimiter, routes);
 }
 
 // 404 handler

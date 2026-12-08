@@ -1,4 +1,4 @@
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
 import { config } from './index';
 
 export const pool = new Pool({
@@ -32,4 +32,27 @@ export async function query(text: string, params?: any[]) {
 export async function getClient() {
   const client = await pool.connect();
   return client;
+}
+
+/**
+ * Run n inside one transaction. Commits on success, rolls back on any throw.
+ * Use the client passed to n for every statement that belongs to the transaction.
+ */
+export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // Connection is already broken; the original error is the useful one.
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
 }

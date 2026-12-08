@@ -3,13 +3,10 @@ import { config } from './index';
 
 export const redis = new Redis(config.redis.url, {
   maxRetriesPerRequest: 3,
+  // Keep reconnecting. Rate-limited routes return 503 while Redis is down
+  // and recover on their own once it is back.
   retryStrategy(times) {
-    if (times > 10) {
-      console.warn('Redis: max retries reached, giving up reconnection');
-      return null; // Stop retrying
-    }
-    const delay = Math.min(times * 200, 5000);
-    return delay;
+    return Math.min(times * 200, 5000);
   },
   lazyConnect: false,
   enableOfflineQueue: true,

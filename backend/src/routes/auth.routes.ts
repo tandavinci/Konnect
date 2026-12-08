@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { authenticate, validate } from '../middleware';
-import { authRateLimiter } from '../middleware/rateLimiter';
+import { authRateLimiter, refreshRateLimiter } from '../middleware/rateLimiter';
 import { authService } from '../services/auth.service';
 import {
   registerSchema,
@@ -56,6 +56,7 @@ router.post(
  */
 router.post(
   '/refresh',
+  refreshRateLimiter,
   validate(refreshTokenSchema, 'body'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
