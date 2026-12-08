@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import sharp, { Metadata, OutputInfo } from 'sharp';
+import type { Metadata, OutputInfo } from 'sharp';
 import { query } from '../config/database';
 import { AppError } from '../middleware/errorHandler';
 import { detectImageType } from '../middleware/upload';
@@ -88,6 +88,8 @@ export class ProfileMediaService {
     if (!detected || detected.ext === 'gif') {
       throw new AppError(400, 'Photos must be JPEG, PNG or WebP.', 'INVALID_FILE_TYPE');
     }
+    // Loaded on first use: the native module is only needed when someone uploads a photo.
+    const sharp = (await import('sharp')).default;
     let meta: Metadata;
     try {
       meta = await sharp(file.buffer, { limitInputPixels: MAX_STILL_SIDE * MAX_STILL_SIDE }).metadata();
