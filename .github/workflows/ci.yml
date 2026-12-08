@@ -1,0 +1,274 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  backend:
+    name: Backend (types, build, migrate, seed, tests, smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          # Throwaway database that only exists for this job.
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: konnect
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PORT: '4000'
+      NODE_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/konnect
+      REDIS_URL: redis://localhost:6379
+      CORS_ORIGIN: http://localhost:3000
+      S3_BUCKET: konnect-uploads
+      S3_REGION: us-east-1
+      S3_ENDPOINT: http://localhost:9000
+      S3_PUBLIC_BASE_URL: http://localhost:9000/konnect-uploads
+      BASE_URL: http://localhost:4000
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Generate throwaway secrets for this run
+        run: |
+          jwt="$(openssl rand -hex 32)"
+          s3_user="ci$(openssl rand -hex 6)"
+          s3_pass="$(openssl rand -hex 16)"
+          echo "::add-mask::$jwt"
+          echo "::add-mask::$s3_pass"
+          {
+            echo "JWT_SECRET=$jwt"
+            echo "S3_ACCESS_KEY_ID=$s3_user"
+            echo "S3_SECRET_ACCESS_KEY=$s3_pass"
+          } >> "$GITHUB_ENV"
+
+      - name: Start MinIO and create the upload bucket
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER="$S3_ACCESS_KEY_ID" \
+            -e MINIO_ROOT_PASSWORD="$S3_SECRET_ACCESS_KEY" \
+            minio/minio server /data
+          for _ in $(seq 1 30); do
+            curl -sf http://localhost:9000/minio/health/ready && break
+            sleep 1
+          done
+          docker run --rm --network host \
+            -e MC_HOST_local="http://$S3_ACCESS_KEY_ID:$S3_SECRET_ACCESS_KEY@localhost:9000" \
+            minio/mc mb local/konnect-uploads
+          docker run --rm --network host \
+            -e MC_HOST_local="http://$S3_ACCESS_KEY_ID:$S3_SECRET_ACCESS_KEY@localhost:9000" \
+            minio/mc anonymous set download local/konnect-uploads
+
+      - run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: npm run build
+
+      - name: Migrate (twice, the second run must skip everything)
+        run: |
+          npm run migrate
+          npm run migrate | tee second-run.log
+          if grep -q "Running migration" second-run.log; then
+            echo "Second migrate run applied migrations again"
+            exit 1
+          fi
+
+      - name: Seed
+        run: npm run seed
+
+      - name: Tests
+        run: npm run test:ci
+
+      - name: Start the API
+        run: |
+          node dist/server.js > server.log 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -sf http://localhost:4000/health && exit 0
+            sleep 1
+          done
+          cat server.log
+          exit 1
+
+      - name: Smoke test
+        run: npm run smoke
+
+      - name: Show API log on failure
+        if: failure()
+        run: cat server.log || true
+
+  frontend:
+    name: Frontend (types, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_WS_URL: http://localhost:4000
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx next build
+
+  mobile:
+    name: Mobile (types)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit --skipLibCheck
+
+  e2e:
+    name: Browser tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: konnect
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PORT: '4000'
+      NODE_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/konnect
+      REDIS_URL: redis://localhost:6379
+      CORS_ORIGIN: http://localhost:3000
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_WS_URL: http://localhost:4000
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Generate a throwaway JWT secret for this run
+        run: |
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$jwt"
+          echo "JWT_SECRET=$jwt" >> "$GITHUB_ENV"
+
+      - name: Backend install, build, migrate, seed
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+          npm run migrate
+          npm run seed
+
+      - name: Start the API
+        working-directory: backend
+        run: |
+          node dist/server.js > server.log 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -sf http://localhost:4000/health && exit 0
+            sleep 1
+          done
+          cat server.log
+          exit 1
+
+      - name: Frontend install and build
+        working-directory: frontend
+        run: |
+          npm ci
+          npx next build
+
+      - name: Install the browser
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright
+        working-directory: frontend
+        run: npx playwright test
+
+      - name: Upload the report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
+
+      - name: Show API log on failure
+        if: failure()
+        working-directory: backend
+        run: cat server.log || true
