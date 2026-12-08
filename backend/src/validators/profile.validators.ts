@@ -1,3 +1,4 @@
+import { classifyLink } from '../utils/links';
 import { z } from 'zod';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD');
@@ -51,3 +52,16 @@ export const updateMyProfileSchema = z
 export const availabilityIdParamsSchema = z.object({
   availabilityId: z.string().uuid('Invalid availability ID'),
 });
+
+export const setProfileLinksSchema = z
+  .object({
+    links: z
+      .array(
+        z.object({
+          label: z.string().trim().min(1, 'Name each link.').max(60, 'Keep link names under 60 characters.'),
+          url: z.string().trim().max(500).refine((v) => classifyLink(v) !== null, 'Use a full https:// link to a public site.'),
+        }).strict()
+      )
+      .max(8, 'You can add up to 8 links.'),
+  })
+  .strict();

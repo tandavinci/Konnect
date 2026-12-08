@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, ProfileLink } from '@/lib/api';
 import { errorText } from '@/lib/errors';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
@@ -10,6 +10,7 @@ import { SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
 import ErrorState from '@/components/ErrorState';
 import Link from 'next/link';
 import VerifiedBadge from '@/components/VerifiedBadge';
+import ProfileLinks from '@/components/ProfileLinks';
 
 interface Profile {
   id: string;
@@ -28,6 +29,7 @@ interface Profile {
   verified: boolean;
   follower_count: number;
   following_count: number;
+  links: ProfileLink[];
 }
 
 function linkLabel(url: string, idx: number) {
@@ -93,7 +95,7 @@ export default function UserProfilePage() {
       setFollowing(next.following);
       setProfile({ ...profile, follower_count: next.follower_count, following_count: next.following_count });
     } catch (err) {
-      toast(errorText(err, `"Couldn't update the follow. Try again.`"));
+      toast(errorText(err, "Couldn't update the follow. Try again."));
     } finally {
       setFollowBusy(false);
     }
@@ -192,6 +194,10 @@ export default function UserProfilePage() {
         </p>
       </section>
 
+      <section style={{ marginTop: '28px' }}>
+        <h2 style={{ marginBottom: '8px' }}>Links</h2>
+        <ProfileLinks links={profile.links ?? []} />
+      </section>
       <section style={{ marginTop: '28px' }}>
         <h2 style={{ marginBottom: '8px' }}>Portfolio</h2>
         {profile.portfolio_urls && profile.portfolio_urls.length > 0 ? (

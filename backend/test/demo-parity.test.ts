@@ -102,6 +102,9 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   await keep('profile_after_follow', send('get', `/profiles/${dopId}`));
   await keep('unfollow', send('delete', `/follows/${dopId}`, dir));
   await keep('profile_update', send('put', '/profiles/me', dir, { bio: 'Directs shorts out of Mumbai.', primary_craft_id: world.craftId }));
+  await keep('links_put', send('put', '/profiles/me/links', dir, { links: [{ label: 'IMDb', url: 'https://www.imdb.com/name/nm0000001/' }, { label: 'Reel', url: 'https://vimeo.com/123' }] }));
+  await keep('links_get', send('get', '/profiles/me/links', dir));
+  await keep('err_links_validation', send('put', '/profiles/me/links', dir, { links: [{ label: 'x', url: 'http://example.com' }] }));
   await keep('profile_get', send('get', `/profiles/${loginD.data.user.id}`));
 
   const job = await keep('job_create', send('post', '/jobs', dir, {

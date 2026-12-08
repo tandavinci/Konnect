@@ -104,6 +104,7 @@ export interface VerificationStatus {
   purpose: string;
 }
 export interface FollowState { following: boolean; follower_count: number; following_count: number }
+export interface ProfileLink { id: string; label: string; url: string; platform: 'imdb' | 'youtube' | 'instagram' | 'vimeo' | 'website'; position: number }
 export interface Craft { id: number; department: string; craft_name: string }
 export interface Skill { id: string; skill_name: string; category: 'technical' | 'software' | 'specialty' | 'general' }
 export interface Equipment {
@@ -283,6 +284,13 @@ class ApiClient {
   }
   async withdrawVerification() {
     return this.request<{ deleted: number }>('/verification', { method: 'DELETE' });
+  }
+  // Profile links
+  async getMyLinks() {
+    return this.request<ProfileLink[]>('/profiles/me/links');
+  }
+  async setMyLinks(links: { label: string; url: string }[]) {
+    return this.request<ProfileLink[]>('/profiles/me/links', { method: 'PUT', body: { links } });
   }
   // Follows
   async follow(userId: string) {

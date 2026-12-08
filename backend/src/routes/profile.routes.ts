@@ -1,13 +1,53 @@
 import { Router } from 'express';
 import { authenticate, validate } from '../middleware';
-import { updateMyProfileSchema } from '../validators/profile.validators';
+import { updateMyProfileSchema, setProfileLinksSchema } from '../validators/profile.validators';
+import { classifyLink } from '../utils/links';
 import { locationService } from '../services/location.service';
 import { authService } from '../services/auth.service';
-import { query } from '../config/database';
+import { pool, query } from '../config/database';
 import { success } from '../utils/response';
 import { AppError } from '../middleware/errorHandler';
 
 const router = Router();
+
+const LINK_COLUMNS = 'id, label, url, platform, position';
+
+// GET /api/v1/profiles/me/links  The caller's links, in order.
+router.get('/me/links', authenticate, async (req, res, next) => {
+  try {
+    const rows = await query(`SELECT ${LINK_COLUMNS} FROM profile_links WHERE user_id = $1 ORDER BY position`, [req.user!.userId]);
+    return success(res, rows.rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/v1/profiles/me/links  Replace the caller's links (max 8). Position follows array order.
+router.put('/me/links', authenticate, validate(setProfileLinksSchema), async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const links = (req.body.links as { label: string; url: string }[]).map((l, position) => {
+      const c = classifyLink(l.url)!;
+      return { label: l.label, url: c.url, platform: c.platform, position };
+    });
+    await client.query('BEGIN');
+    await client.query(`DELETE FROM profile_links WHERE user_id = $1`, [req.user!.userId]);
+    for (const l of links) {
+      await client.query(
+        `INSERT INTO profile_links (user_id, label, url, platform, position) VALUES ($1, $2, $3, $4, $5)`,
+        [req.user!.userId, l.label, l.url, l.platform, l.position]
+      );
+    }
+    await client.query('COMMIT');
+    const rows = await query(`SELECT ${LINK_COLUMNS} FROM profile_links WHERE user_id = $1 ORDER BY position`, [req.user!.userId]);
+    return success(res, rows.rows);
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    next(err);
+  } finally {
+    client.release();
+  }
+});
 
 // GET /api/v1/profiles/:userId
 router.get('/:userId', async (req, res, next) => {
@@ -35,7 +75,8 @@ router.get('/:userId', async (req, res, next) => {
       return next(new AppError(404, 'We couldn\'t find that profile.', 'NOT_FOUND'));
     }
 
-    return success(res, result.rows[0]);
+    const links = await query(`SELECT ${LINK_COLUMNS} FROM profile_links WHERE user_id = $1 ORDER BY position`, [userId]);
+    return success(res, { ...result.rows[0], links: links.rows });
   } catch (err) {
     next(err);
   }

@@ -10,6 +10,7 @@ import ErrorState from '@/components/ErrorState';
 import RequireAuth from '@/components/RequireAuth';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InterestsSection from '@/components/InterestsSection';
+import LinksSection from '@/components/LinksSection';
 
 const SKILL_CATEGORIES: { value: Skill['category']; label: string }[] = [
   { value: 'technical', label: 'Technical' },
@@ -114,6 +115,7 @@ function ProfileEdit() {
           </section>
 
           <InterestsSection />
+          <LinksSection />
           <section aria-labelledby="skills-heading">
             <h2 id="skills-heading" style={legend}>Skills</h2>
             {skills.length === 0 ? (

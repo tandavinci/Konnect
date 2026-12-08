@@ -24,6 +24,8 @@ import { updateSettingsSchema } from '../validators/settings.validators';
 import { startVerificationSchema, stubCompleteSchema } from '../validators/verification.validators';
 import { VERIFICATION_PURPOSE } from '../services/verification.service';
 import { setInterestsSchema } from '../validators/interests.validators';
+import { setProfileLinksSchema } from '../validators/profile.validators';
+import { classifyLink } from '../utils/links';
 import { addSkillSchema, addEquipmentSchema, setAvailabilitySchema, updateMyProfileSchema } from '../validators/profile.validators';
 import {
   createTeamSchema,
@@ -133,6 +135,9 @@ function verificationStatus(userId: string) {
     verified_at: v?.verified_at ?? null, reason_code: v?.reason_code ?? null, purpose: VERIFICATION_PURPOSE,
   };
 }
+
+// Profile links per user, same fields as the real rows.
+const demoLinks = new Map<string, { id: string; label: string; url: string; platform: string; position: number }[]>();
 
 // Follows: follower id -> set of followee ids.
 const demoFollows = new Map<string, Set<string>>();
@@ -469,6 +474,21 @@ router.get('/location/hubs', (_req: Request, res: Response) => {
 });
 
 // ===== PROFILES & CRAFTS =====
+router.get('/profiles/me/links', (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  res.json({ data: demoLinks.get(user.id) ?? [] });
+});
+router.put('/profiles/me/links', validate(setProfileLinksSchema), (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const links = (req.body.links as { label: string; url: string }[]).map((l, position) => {
+    const c = classifyLink(l.url)!;
+    return { id: randomUUID(), label: l.label, url: c.url, platform: c.platform, position };
+  });
+  demoLinks.set(user.id, links);
+  res.json({ data: links });
+});
 router.get('/profiles/:userId', (req: Request, res: Response) => {
   const user = demoUsers.find((u) => u.id === req.params.userId);
   if (!user) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'We couldn\'t find that profile.' } });
@@ -479,6 +499,7 @@ router.get('/profiles/:userId', (req: Request, res: Response) => {
     secondary_craft: (user as any).secondary_craft ?? null, secondary_department: (user as any).secondary_department ?? null,
     home_city: user.home_city, home_state: user.home_state, verified: isVerified(user.id),
     follower_count: followCounts(null, user.id).follower_count, following_count: followCounts(null, user.id).following_count,
+    links: demoLinks.get(user.id) ?? [],
   } });
 });
 
