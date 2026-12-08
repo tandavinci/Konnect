@@ -6,6 +6,7 @@ export function ScreenHeader({ title, headerRight }: { title: string; headerRigh
   return (
     <Stack.Screen
       options={{
+        headerShown: true,
         title,
         headerStyle: { backgroundColor: Colors.background },
         headerTintColor: Colors.textPrimary,

@@ -54,3 +54,17 @@ export async function clearTokens(): Promise<void> {
   await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY);
   await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
 }
+
+// Generic key/value helpers (same platform split as the token helpers above).
+export async function storageGet(key: string): Promise<string | null> {
+  if (Platform.OS === 'web') return localStorage.getItem(key);
+  return SecureStore.getItemAsync(key);
+}
+export async function storageSet(key: string, value: string): Promise<void> {
+  if (Platform.OS === 'web') { localStorage.setItem(key, value); return; }
+  return SecureStore.setItemAsync(key, value);
+}
+export async function storageRemove(key: string): Promise<void> {
+  if (Platform.OS === 'web') { localStorage.removeItem(key); return; }
+  return SecureStore.deleteItemAsync(key);
+}

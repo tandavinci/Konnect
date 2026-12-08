@@ -1,6 +1,11 @@
 import * as Notifications from 'expo-notifications';
-import * as Device from 'expo-constants';
+import * as Device from 'expo-device';
 import { Platform } from 'react-native';
+import { EAS_PROJECT_ID } from '../constants/config';
+import { api, PushPlatform } from './api';
+import { storageGet, storageSet, storageRemove } from './storage';
+
+const PUSH_TOKEN_KEY = 'konnect_push_token';
 
 // Configure how notifications appear when the app is in the foreground
 Notifications.setNotificationHandler({
@@ -12,39 +17,88 @@ Notifications.setNotificationHandler({
 });
 
 /**
- * Register for push notifications and return the Expo push token.
- * Returns null if running in simulator or permissions denied.
+ * Ask for permission and return the Expo push token.
+ * Returns null on simulators, on web, when permission is denied, or when no EAS project id is set.
  */
 export async function registerForPushNotifications(): Promise<string | null> {
-  // Push notifications only work on physical devices
-  if (!Device.default.isDevice) {
-    console.log('Push notifications require a physical device');
+  if (Platform.OS === 'web') return null;
+  if (!Device.isDevice) {
+    console.log('Push notifications need a physical device.');
     return null;
   }
 
-  // Check and request permissions
+  await setupNotificationChannel();
+
   const { status: existingStatus } = await Notifications.getPermissionsAsync();
   let finalStatus = existingStatus;
-
   if (existingStatus !== 'granted') {
     const { status } = await Notifications.requestPermissionsAsync();
     finalStatus = status;
   }
-
   if (finalStatus !== 'granted') {
-    console.log('Push notification permission not granted');
+    console.log('Push notification permission not granted.');
     return null;
   }
 
-  // Get Expo push token
+  if (!EAS_PROJECT_ID) {
+    console.log('EXPO_PUBLIC_EAS_PROJECT_ID is not set, so Expo cannot issue a push token.');
+    return null;
+  }
+
   try {
-    const tokenData = await Notifications.getExpoPushTokenAsync({
-      projectId: Device.default.expoConfig?.extra?.eas?.projectId,
-    });
+    const tokenData = await Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID });
     return tokenData.data;
   } catch (err) {
     console.error('Failed to get push token:', err);
     return null;
+  }
+}
+
+/**
+ * Get a push token and send it to the backend. Safe to call on every login and app start:
+ * the backend upserts per user and token. Never throws.
+ */
+export async function registerPushTokenWithBackend(): Promise<void> {
+  try {
+    const token = await registerForPushNotifications();
+    if (!token) return;
+    const platform: PushPlatform = Platform.OS === 'ios' ? 'ios' : 'android';
+    await api.registerPushToken(token, platform);
+    await storageSet(PUSH_TOKEN_KEY, token);
+  } catch (err) {
+    console.log('Push token registration failed:', (err as Error)?.message);
+  }
+}
+
+/** Remove this device's token from the backend. Call before the session is cleared. Never throws. */
+export async function unregisterPushTokenFromBackend(): Promise<void> {
+  try {
+    const token = await storageGet(PUSH_TOKEN_KEY);
+    if (!token) return;
+    await api.unregisterPushToken(token);
+    await storageRemove(PUSH_TOKEN_KEY);
+  } catch (err) {
+    console.log('Push token removal failed:', (err as Error)?.message);
+  }
+}
+
+/** Where a tapped notification should open, chosen by the notification's data.type. */
+export function routeForNotification(data: any): string | null {
+  const d = data || {};
+  const crewCallId = d.crewCallId || d.crew_call_id;
+  const teamId = d.teamId || d.team_id;
+  switch (d.type) {
+    case 'CREW_CALL_INVITE':
+    case 'CREW_CALL_APPLICATION':
+      return crewCallId ? `/crewcalls/${crewCallId}` : '/crewcalls';
+    case 'CREW_CALL_ACCEPTED':
+    case 'CREW_CALL_REJECTED':
+      return '/applications';
+    case 'TEAM_FORMED':
+    case 'TEAM_MEMBER_ADDED':
+      return teamId ? `/teams/${teamId}` : '/teams';
+    default:
+      return d.type ? '/notifications' : null;
   }
 }
 

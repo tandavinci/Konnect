@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { api } from '../lib/api';
 import { setTokens, clearTokens, getAccessToken } from '../lib/storage';
 import { connectSocket, disconnectSocket } from '../lib/socket';
+import { registerPushTokenWithBackend, unregisterPushTokenFromBackend } from '../lib/notifications';
 
 export interface User {
   id: string;
@@ -49,9 +50,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Socket connection is non-critical
       }
-    } catch {
+      registerPushTokenWithBackend();
+    } catch (err: any) {
       setUser(null);
-      await clearTokens();
+      // Only a rejected session ends it. A dead network or a 5xx must not log the user out.
+      if (err?.status === 401) await clearTokens();
     } finally {
       setLoading(false);
     }
@@ -66,6 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await setTokens(result.access_token, result.refresh_token);
     setUser(result.user);
     try { await connectSocket(); } catch {}
+    registerPushTokenWithBackend();
   };
 
   const register = async (email: string, password: string, fullName: string) => {
@@ -73,9 +77,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await setTokens(result.access_token, result.refresh_token);
     setUser(result.user);
     try { await connectSocket(); } catch {}
+    registerPushTokenWithBackend();
   };
 
   const logout = async () => {
+    await unregisterPushTokenFromBackend(); // needs the session, so before logout/clearTokens
     try { await api.logout(); } catch {}
     disconnectSocket();
     await clearTokens();
