@@ -50,10 +50,12 @@ jobs:
       REDIS_URL: redis://localhost:6379
       CORS_ORIGIN: http://localhost:3000
       S3_BUCKET: konnect-uploads
+      S3_PRIVATE_BUCKET: konnect-private
       S3_REGION: us-east-1
       S3_ENDPOINT: http://localhost:9000
       S3_PUBLIC_BASE_URL: http://localhost:9000/konnect-uploads
       BASE_URL: http://localhost:4000
+      # ffmpeg and ffprobe come from the ffmpeg-static and ffprobe-static packages (npm ci), nothing to install.
     defaults:
       run:
         working-directory: backend
@@ -80,7 +82,8 @@ jobs:
           } >> "$GITHUB_ENV"
 
       # Same Chainguard images as docker-compose.yml: minio/minio is no longer published on Docker Hub.
-      - name: Start MinIO and create the upload bucket
+      # The public bucket allows anonymous download; the private bucket (pending videos) gets no policy.
+      - name: Start MinIO and create the public and private buckets
         run: |
           docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER="$S3_ACCESS_KEY_ID" \
@@ -90,12 +93,16 @@ jobs:
             curl -sf http://localhost:9000/minio/health/ready && break
             sleep 1
           done
-          docker run --rm --network host \
-            -e MC_HOST_local="http://$S3_ACCESS_KEY_ID:$S3_SECRET_ACCESS_KEY@localhost:9000" \
-            cgr.dev/chainguard/minio-client:latest mb local/konnect-uploads
-          docker run --rm --network host \
-            -e MC_HOST_local="http://$S3_ACCESS_KEY_ID:$S3_SECRET_ACCESS_KEY@localhost:9000" \
-            cgr.dev/chainguard/minio-client:latest anonymous set download local/konnect-uploads
+          mc() {
+            docker run --rm --network host \
+              -e MC_HOST_local="http://$S3_ACCESS_KEY_ID:$S3_SECRET_ACCESS_KEY@localhost:9000" \
+              cgr.dev/chainguard/minio-client:latest "$@"
+          }
+          mc mb local/konnect-uploads
+          mc mb local/konnect-private
+          mc anonymous set download local/konnect-uploads
+          # Fail the job if the private bucket is readable without credentials.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:9000/konnect-private/x)" = "403"
 
       - run: npm ci
 
@@ -213,6 +220,11 @@ jobs:
       CORS_ORIGIN: http://localhost:3000
       # The suite runs once per colour scheme, which is more than the default 100 requests per 15 minutes from one IP.
       RATE_LIMIT_MAX_REQUESTS: '1000'
+      S3_BUCKET: konnect-uploads
+      S3_PRIVATE_BUCKET: konnect-private
+      S3_REGION: us-east-1
+      S3_ENDPOINT: http://localhost:9000
+      S3_PUBLIC_BASE_URL: http://localhost:9000/konnect-uploads
       NEXT_PUBLIC_API_URL: http://localhost:4000
       NEXT_PUBLIC_WS_URL: http://localhost:4000
     steps:
@@ -226,11 +238,37 @@ jobs:
             backend/package-lock.json
             frontend/package-lock.json
 
-      - name: Generate a throwaway JWT secret for this run
+      - name: Generate throwaway secrets for this run
         run: |
           jwt="$(openssl rand -hex 32)"
+          s3_user="ci$(openssl rand -hex 6)"
+          s3_pass="$(openssl rand -hex 16)"
           echo "::add-mask::$jwt"
-          echo "JWT_SECRET=$jwt" >> "$GITHUB_ENV"
+          echo "::add-mask::$s3_pass"
+          {
+            echo "JWT_SECRET=$jwt"
+            echo "S3_ACCESS_KEY_ID=$s3_user"
+            echo "S3_SECRET_ACCESS_KEY=$s3_pass"
+          } >> "$GITHUB_ENV"
+      # Profile photo and video specs upload through MinIO, like the backend job.
+      - name: Start MinIO and create the public and private buckets
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER="$S3_ACCESS_KEY_ID" \
+            -e MINIO_ROOT_PASSWORD="$S3_SECRET_ACCESS_KEY" \
+            cgr.dev/chainguard/minio:latest server /data
+          for _ in $(seq 1 30); do
+            curl -sf http://localhost:9000/minio/health/ready && break
+            sleep 1
+          done
+          mc() {
+            docker run --rm --network host \
+              -e MC_HOST_local="http://$S3_ACCESS_KEY_ID:$S3_SECRET_ACCESS_KEY@localhost:9000" \
+              cgr.dev/chainguard/minio-client:latest "$@"
+          }
+          mc mb local/konnect-uploads
+          mc mb local/konnect-private
+          mc anonymous set download local/konnect-uploads
 
       - name: Backend install, build, migrate, seed
         working-directory: backend
