@@ -10,6 +10,7 @@ import uploadRoutes from './upload.routes';
 import notificationRoutes from './notification.routes';
 import crewCallRoutes from './crewcall.routes';
 import teamRoutes from './team.routes';
+import settingsRoutes from './settings.routes';
 
 const router = Router();
 
@@ -24,5 +25,6 @@ router.use('/upload', uploadRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/crew-calls', crewCallRoutes);
 router.use('/teams', teamRoutes);
+router.use('/settings', settingsRoutes);
 
 export default router;

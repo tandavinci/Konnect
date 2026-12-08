@@ -20,6 +20,7 @@ import {
   respondToApplicationSchema,
   updateCrewCallSchema,
 } from '../validators/crewcall.validators';
+import { updateSettingsSchema } from '../validators/settings.validators';
 import { addSkillSchema, addEquipmentSchema, setAvailabilitySchema, updateMyProfileSchema } from '../validators/profile.validators';
 import {
   createTeamSchema,
@@ -101,6 +102,20 @@ function authUser(u: any) {
   return { id: u.id, email: u.email, full_name: u.full_name, account_tier: u.account_tier, total_raves: u.total_raves, created_at: u.created_at };
 }
 
+// Same fields as the real user_settings row. One per demo user, created on first read.
+const demoSettings = new Map<string, any>();
+function settingsFor(userId: string) {
+  let s = demoSettings.get(userId);
+  if (!s) {
+    s = {
+      intent: 'both', theme: 'system', interests_completed_at: null, interests_skipped_at: null,
+      tracking_consent: false, tracking_consent_at: null, updated_at: new Date().toISOString(),
+    };
+    demoSettings.set(userId, s);
+  }
+  return s;
+}
+
 // Same fields as the real GET /auth/me (authService.getMe).
 function meUser(u: any) {
   const craft = demoCrafts.find((c) => c.craft_name === u.primary_craft);
@@ -108,6 +123,7 @@ function meUser(u: any) {
     ...authUser(u), bio: u.bio, headshot_url: u.headshot_url, portfolio_urls: u.portfolio_urls ?? null,
     primary_craft_id: craft?.id ?? null, secondary_craft_id: u.secondary_craft_id ?? null,
     primary_craft: u.primary_craft, primary_department: u.primary_department, home_city: u.home_city, home_state: u.home_state,
+    settings: settingsFor(u.id),
   };
 }
 
@@ -178,6 +194,28 @@ router.post('/auth/logout', (_req: Request, res: Response) => {
 
 router.post('/auth/change-password', (req: Request, res: Response) => {
   res.json({ data: { message: 'Password changed' } });
+});
+
+// ===== SETTINGS =====
+router.get('/settings', (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  res.json({ data: settingsFor(user.id) });
+});
+
+router.put('/settings', validate(updateSettingsSchema), (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const s = settingsFor(user.id);
+  const { intent, theme, tracking_consent } = req.body;
+  if (intent !== undefined) s.intent = intent;
+  if (theme !== undefined) s.theme = theme;
+  if (tracking_consent !== undefined) {
+    if (tracking_consent !== s.tracking_consent) s.tracking_consent_at = new Date().toISOString();
+    s.tracking_consent = tracking_consent;
+  }
+  s.updated_at = new Date().toISOString();
+  res.json({ data: s });
 });
 
 // ===== RAVES =====

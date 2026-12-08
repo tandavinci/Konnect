@@ -5,6 +5,7 @@ import { query } from '../config/database';
 import { config } from '../config';
 import { AppError } from '../middleware/errorHandler';
 import { AuthPayload } from '../middleware/auth';
+import { settingsService } from './settings.service';
 
 const SALT_ROUNDS = 10;
 
@@ -31,6 +32,7 @@ export class AuthService {
     );
 
     const user = result.rows[0];
+    await query(`INSERT INTO user_settings (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [user.id]);
 
     // Generate tokens
     const tokens = await this.generateTokenPair(user);
@@ -211,7 +213,7 @@ export class AuthService {
       throw new AppError(404, 'We couldn\'t find that account.', 'USER_NOT_FOUND');
     }
 
-    return result.rows[0];
+    return { ...result.rows[0], settings: await settingsService.get(userId) };
   }
 
   // --- Private helpers ---

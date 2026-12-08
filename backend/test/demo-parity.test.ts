@@ -79,6 +79,9 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   const dop: string = dopLogin.body.data.access_token;
 
   await keep('me', send('get', '/auth/me', dir));
+  await keep('settings_get', send('get', '/settings', dir));
+  await keep('settings_update', send('put', '/settings', dir, { theme: 'dark', intent: 'recruiter', tracking_consent: true }));
+  await keep('err_settings_validation', send('put', '/settings', dir, { theme: 'neon' }));
   await keep('profile_update', send('put', '/profiles/me', dir, { bio: 'Directs shorts out of Mumbai.', primary_craft_id: world.craftId }));
   await keep('profile_get', send('get', `/profiles/${loginD.data.user.id}`));
 
