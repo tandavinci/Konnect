@@ -68,3 +68,9 @@ export const uploadMultiple = multer({
   storage: memory,
   limits: { fileSize: MAX_FILE_SIZE },
 }).array('files', 10);
+
+// Post images: up to 4 per post, 5 MB each, field name "images".
+export const uploadPostImages = multer({
+  storage: memory,
+  limits: { fileSize: MAX_FILE_SIZE, files: 4 },
+}).array('images', 4);

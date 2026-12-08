@@ -14,6 +14,7 @@ import settingsRoutes from './settings.routes';
 import interestsRoutes from './interests.routes';
 import verificationRoutes from './verification.routes';
 import followsRoutes from './follows.routes';
+import postsRoutes from './posts.routes';
 
 const router = Router();
 
@@ -32,5 +33,6 @@ router.use('/settings', settingsRoutes);
 router.use('/interests', interestsRoutes);
 router.use('/verification', verificationRoutes);
 router.use('/follows', followsRoutes);
+router.use('/posts', postsRoutes);
 
 export default router;
