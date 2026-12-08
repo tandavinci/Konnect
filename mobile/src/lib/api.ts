@@ -220,31 +220,39 @@ class ApiClient {
     return data.data;
   }
 
-  private async tryRefreshToken(): Promise<boolean> {
+  // Single flight: when several requests hit a 401 together they share one refresh call.
+  // Refresh tokens rotate and a reused one revokes the whole session family, so a second
+  // parallel refresh would log the user out.
+  private refreshing: Promise<boolean> | null = null;
+
+  private tryRefreshToken(): Promise<boolean> {
+    if (!this.refreshing) {
+      this.refreshing = this.doRefresh().finally(() => { this.refreshing = null; });
+    }
+    return this.refreshing;
+  }
+
+  private async doRefresh(): Promise<boolean> {
     try {
       const refreshToken = await getRefreshToken();
       if (!refreshToken) return false;
-
       const res = await fetch(`${this.baseUrl}/api/v1/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: refreshToken }),
       });
-
-      if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
         await clearTokens();
         return false;
       }
-
+      if (!res.ok) return false; // server trouble (e.g. 503): keep the session, fail this request
       const data = await res.json();
       await setTokens(data.data.access_token, data.data.refresh_token);
       return true;
     } catch {
-      await clearTokens();
-      return false;
+      return false; // offline: keep tokens so the session survives
     }
   }
-
   // --- Auth ---
   async register(email: string, password: string, fullName: string) {
     return this.request('/auth/register', { method: 'POST', body: { email, password, full_name: fullName }, noAuth: true });
@@ -350,7 +358,7 @@ class ApiClient {
   }
 
   async getCrafts() {
-    return this.request('/crafts');
+    return this.request<{ crafts: { id: number; department: string; craft_name: string }[]; departments: Record<string, { id: number; craft_name: string }[]> }>('/crafts');
   }
 
   // Profile editor

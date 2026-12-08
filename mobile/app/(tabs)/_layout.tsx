@@ -4,8 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import { api } from '../../src/lib/api';
-import { getSocket } from '../../src/lib/socket';
-import { registerForPushNotifications } from '../../src/lib/notifications';
+import { subscribeSocket } from '../../src/lib/socket';
 import { showLocalNotification } from '../../src/lib/notifications';
 import { Colors, Fonts } from '../../src/constants/theme';
 import { SkeletonRows } from '../../src/components/Skeleton';
@@ -14,21 +13,30 @@ function NotificationBell() {
   const router = useRouter();
   const [unread, setUnread] = useState(0);
 
+  useEffect(() => { loadUnread(); }, []);
+
+  // Attach the listener each time the socket (re)connects. Reading getSocket() once at mount
+  // missed the socket whenever it connected after this component rendered.
   useEffect(() => {
-    loadUnread();
-    registerForPushNotifications(); // Request permission & get token
-
-    const socket = getSocket();
-    if (socket) {
-      socket.on('notification', (notif: any) => {
-        setUnread((prev) => prev + 1);
-        // Show local push notification when app is open
-        showLocalNotification(notif.title, notif.body || '');
-      });
-      return () => { socket.off('notification'); };
-    }
+    let attached: any = null;
+    const onNotification = (notif: any) => {
+      setUnread((prev) => prev + 1);
+      // Show local push notification when app is open
+      showLocalNotification(notif.title, notif.body || '');
+    };
+    const unsubscribe = subscribeSocket((socket) => {
+      if (attached) { attached.off('notification', onNotification); attached = null; }
+      if (socket) {
+        socket.on('notification', onNotification);
+        attached = socket;
+        loadUnread(); // catch up on anything missed while disconnected
+      }
+    });
+    return () => {
+      unsubscribe();
+      if (attached) attached.off('notification', onNotification);
+    };
   }, []);
-
   async function loadUnread() {
     try {
       const data = await api.getUnreadCount();
