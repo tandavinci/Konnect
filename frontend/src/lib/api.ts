@@ -1,4 +1,5 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+// No fallback address: the backend URL must come from the environment (frontend/.env.local).
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
 // ---- Response shapes (mirror the real API, see backend/src/services) ----
 export interface Paginated<T> {
@@ -83,6 +84,7 @@ export interface CrewCallApplication {
   poster_name?: string;
 }
 
+export interface Craft { id: number; department: string; craft_name: string }
 export interface Skill { id: string; skill_name: string; category: 'technical' | 'software' | 'specialty' | 'general' }
 export interface Equipment {
   id: string;
@@ -145,6 +147,8 @@ export type NotificationType =
 
 export type PushPlatform = 'ios' | 'android' | 'web';
 
+export const MISSING_API_URL = 'The app is missing NEXT_PUBLIC_API_URL. Copy frontend/.env.local.example to frontend/.env.local and restart.';
+
 interface ApiOptions {
   method?: string;
   body?: any;
@@ -166,6 +170,7 @@ class ApiClient {
 
   async request<T = any>(endpoint: string, options: ApiOptions = {}): Promise<T> {
     const { method = 'GET', body, token, params } = options;
+    if (!this.baseUrl) throw new Error(MISSING_API_URL);
 
     let url = `${this.baseUrl}/api/v1${endpoint}`;
     if (params) {
@@ -310,7 +315,7 @@ class ApiClient {
 
   // Crafts
   async getCrafts() {
-    return this.request('/crafts');
+    return this.request<{ crafts: Craft[]; departments: Record<string, { id: number; craft_name: string }[]> }>('/crafts');
   }
 
   async getCraftById(id: number) {
@@ -462,6 +467,7 @@ class ApiClient {
 
   // Uploads
   async uploadHeadshot(file: File) {
+    if (!this.baseUrl) throw new Error(MISSING_API_URL);
     const formData = new FormData();
     formData.append('file', file);
 
@@ -478,6 +484,7 @@ class ApiClient {
   }
 
   async uploadPortfolioImages(files: File[]) {
+    if (!this.baseUrl) throw new Error(MISSING_API_URL);
     const formData = new FormData();
     files.forEach((file) => formData.append('files', file));
 

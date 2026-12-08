@@ -56,7 +56,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const token = localStorage.getItem('access_token');
     if (user && token) {
-      connectSocket(token);
+      try {
+        connectSocket(token);
+      } catch (err) {
+        console.error((err as Error).message);
+      }
     }
     return () => {
       disconnectSocket();
