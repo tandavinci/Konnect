@@ -3,6 +3,7 @@ import { authenticate } from '../middleware';
 import { chatService } from '../services/chat.service';
 import { success, created } from '../utils/response';
 import { AppError } from '../middleware/errorHandler';
+import { userService } from '../services/user.service';
 
 const router = Router();
 
@@ -26,18 +27,11 @@ router.post(
         return next(new AppError(400, 'You can\'t start a conversation with yourself.', 'SELF_CHAT'));
       }
 
-      const room = await chatService.createRoom(
-        req.user!.userId,
-        other_user_id,
-        job_id,
-        req.user!.accountTier
-      );
+      const { accountTier } = await userService.getLiveShield(req.user!.userId);
+      const room = await chatService.createRoom(req.user!.userId, other_user_id, job_id, accountTier);
 
       return created(res, room);
-    } catch (err: any) {
-      if (err.message && err.message.includes('Free users')) {
-        return next(new AppError(403, err.message, 'FORBIDDEN'));
-      }
+    } catch (err) {
       next(err);
     }
   }

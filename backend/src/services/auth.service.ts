@@ -70,7 +70,8 @@ export class AuthService {
       throw new AppError(401, 'That email and password don\'t match. Check both and try again.', 'INVALID_CREDENTIALS');
     }
 
-    // Generate tokens
+    // Drop this user's expired refresh tokens, then start a new token family
+    await query(`DELETE FROM refresh_tokens WHERE user_id = $1 AND expires_at < NOW()`, [user.id]);
     const tokens = await this.generateTokenPair(user);
 
     return {
@@ -93,9 +94,9 @@ export class AuthService {
   async refreshToken(refreshToken: string) {
     const tokenHash = this.hashToken(refreshToken);
 
-    // Find and validate the refresh token
+    // Find the token. Used tokens are kept until they expire so a replay can be detected.
     const tokenResult = await query(
-      `SELECT rt.id, rt.user_id, rt.expires_at,
+      `SELECT rt.id, rt.user_id, rt.family_id, rt.expires_at, rt.used_at, rt.revoked_at,
               u.email, u.full_name, u.account_tier, u.total_raves
        FROM refresh_tokens rt
        JOIN users u ON u.id = rt.user_id
@@ -109,16 +110,31 @@ export class AuthService {
 
     const tokenRecord = tokenResult.rows[0];
 
+    // Reuse: this token was already exchanged (or its family revoked). Someone may hold a
+    // stolen copy, so revoke every token in the family and force a fresh login.
+    if (tokenRecord.used_at || tokenRecord.revoked_at) {
+      await this.revokeFamily(tokenRecord.family_id);
+      throw new AppError(401, 'This session was already refreshed elsewhere, so we signed it out. Log in again.', 'REFRESH_TOKEN_REUSED');
+    }
+
     // Check expiration
     if (new Date(tokenRecord.expires_at) < new Date()) {
-      // Delete expired token
       await query(`DELETE FROM refresh_tokens WHERE id = $1`, [tokenRecord.id]);
       throw new AppError(401, 'Your session has expired. Log in again.', 'REFRESH_TOKEN_EXPIRED');
     }
 
-    // Delete the used refresh token (rotation)
-    await query(`DELETE FROM refresh_tokens WHERE id = $1`, [tokenRecord.id]);
-
+    // Rotation: mark as used. The WHERE clause makes this atomic, so of two parallel
+    // requests with the same token only one wins; the other is treated as reuse.
+    const marked = await query(
+      `UPDATE refresh_tokens SET used_at = NOW()
+       WHERE id = $1 AND used_at IS NULL AND revoked_at IS NULL
+       RETURNING id`,
+      [tokenRecord.id]
+    );
+    if (marked.rows.length === 0) {
+      await this.revokeFamily(tokenRecord.family_id);
+      throw new AppError(401, 'This session was already refreshed elsewhere, so we signed it out. Log in again.', 'REFRESH_TOKEN_REUSED');
+    }
     // Generate new token pair
     const user = {
       id: tokenRecord.user_id,
@@ -128,7 +144,7 @@ export class AuthService {
       total_raves: tokenRecord.total_raves,
     };
 
-    const tokens = await this.generateTokenPair(user);
+    const tokens = await this.generateTokenPair(user, tokenRecord.family_id);
 
     return {
       user: {
@@ -199,7 +215,17 @@ export class AuthService {
 
   // --- Private helpers ---
 
-  private async generateTokenPair(user: { id: string; email: string; account_tier: number; total_raves: number }) {
+  private async revokeFamily(familyId: string) {
+    await query(
+      `UPDATE refresh_tokens SET revoked_at = NOW() WHERE family_id = $1 AND revoked_at IS NULL`,
+      [familyId]
+    );
+  }
+
+  private async generateTokenPair(
+    user: { id: string; email: string; account_tier: number; total_raves: number },
+    familyId?: string
+  ) {
     const payload: AuthPayload = {
       userId: user.id,
       email: user.email,
@@ -221,9 +247,9 @@ export class AuthService {
 
     // Store hashed refresh token
     await query(
-      `INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
-       VALUES ($1, $2, $3)`,
-      [user.id, refreshTokenHash, expiresAt.toISOString()]
+      `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, family_id)
+       VALUES ($1, $2, $3, COALESCE($4::uuid, uuid_generate_v4()))`,
+      [user.id, refreshTokenHash, expiresAt.toISOString(), familyId || null]
     );
 
     return {

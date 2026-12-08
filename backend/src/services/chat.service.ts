@@ -5,6 +5,7 @@ import { config } from '../config';
 import { query } from '../config/database';
 import { redis, isRedisConnected } from '../config/redis';
 import { AuthPayload } from '../middleware/auth';
+import { AppError } from '../middleware/errorHandler';
 
 let io: SocketServer;
 
@@ -109,11 +110,12 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
         );
 
         const savedMessage = result.rows[0];
+        const sender = await query(`SELECT full_name FROM users WHERE id = $1`, [user.userId]);
 
         // Broadcast to room
         io.to(`room:${roomId}`).emit('new_message', {
           ...savedMessage,
-          sender_name: user.email, // could be enriched
+          sender_name: sender.rows[0]?.full_name || 'Unknown',
         });
 
         // Notify the other participant if not in room
@@ -134,6 +136,15 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
     // Mark messages as read
     socket.on('mark_read', async (data: { roomId: string }) => {
       try {
+        const mine = await query(
+          `SELECT 1 FROM chat_rooms WHERE id = $1 AND (participant_one = $2 OR participant_two = $2)`,
+          [data.roomId, user.userId]
+        );
+        if (mine.rows.length === 0) {
+          socket.emit('error', { message: 'You don\'t have access to this conversation.' });
+          return;
+        }
+
         await query(
           `UPDATE chat_messages SET read_at = NOW()
            WHERE room_id = $1 AND sender_id != $2 AND read_at IS NULL`,
@@ -163,6 +174,8 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
 
     // Typing indicator
     socket.on('typing', (data: { roomId: string; isTyping: boolean }) => {
+      // join_room already verified participation; only sockets in the room may signal typing
+      if (!socket.rooms.has(`room:${data.roomId}`)) return;
       socket.to(`room:${data.roomId}`).emit('user_typing', {
         userId: user.userId,
         isTyping: data.isTyping,
@@ -222,7 +235,16 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
     });
 
     // Team typing indicator
-    socket.on('team_typing', (data: { teamId: string; isTyping: boolean }) => {
+    socket.on('team_typing', async (data: { teamId: string; isTyping: boolean }) => {
+      try {
+        const membership = await query(
+          `SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2 AND status = 'active'`,
+          [data.teamId, user.userId]
+        );
+        if (membership.rows.length === 0) return;
+      } catch {
+        return;
+      }
       socket.to(`team:${data.teamId}`).emit('team_user_typing', {
         userId: user.userId,
         isTyping: data.isTyping,
@@ -263,7 +285,7 @@ export class ChatService {
       const job = await query(`SELECT poster_id FROM job_postings WHERE id = $1`, [jobId]);
       if (job.rows.length === 0 || job.rows[0].poster_id !== userId) {
         // Free users can only be messaged (not initiate), unless it's their job post
-        throw new Error('Free users can only initiate messages on their own job postings');
+        throw new AppError(403, 'Free accounts can only message people from their own job postings.', 'FORBIDDEN');
       }
     }
 
@@ -343,7 +365,7 @@ export class ChatService {
     );
 
     if (room.rows.length === 0) {
-      throw new Error('Not authorized to view this room');
+      throw new AppError(403, 'You don\'t have access to this conversation.', 'FORBIDDEN');
     }
 
     let whereClause = 'WHERE cm.room_id = $1';
