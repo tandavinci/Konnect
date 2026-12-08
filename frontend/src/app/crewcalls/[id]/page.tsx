@@ -1,4 +1,5 @@
 'use client';
+import { track } from '@/lib/activity';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -78,6 +79,7 @@ export default function CrewCallDetailPage() {
     setApplying(true);
     try {
       const created = await api.applyToCrewCall(id, dayRate.trim() || undefined, note.trim() || undefined);
+      track('apply', 'crew_call', id);
       setMyApp(created);
       setShowApply(false);
       loadCall();

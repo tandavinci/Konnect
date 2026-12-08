@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { CallCardData, FeedReason, PersonCardData } from '@/lib/api';
+import { AdCardData, CallCardData, FeedReason, PersonCardData } from '@/lib/api';
+import { track } from '@/lib/activity';
 import { shortDate } from '@/lib/dates';
 import VerifiedBadge from '../VerifiedBadge';
 
@@ -47,6 +48,29 @@ export function CrewCallCard({ id, reason, data, onHide }: { id: string; reason:
         <Link href={`/crewcalls/${data.id}`}><button className="btn-primary" type="button">See the call</button></Link>
         <button className="btn-link" type="button" onClick={() => onHide(id)}>Not interested</button>
       </div>
+    </article>
+  );
+}
+
+/** House ad. Always labelled "Sponsored" in plain text; no accent colour and no hide action. */
+export function SponsoredCard({ id, data }: { id: string; data: AdCardData }) {
+  return (
+    <article className="feed-item" data-feed-item data-item-id={id} data-item-type="ad" tabIndex={-1} aria-label={`Sponsored: ${data.headline}`}>
+      <p className="sponsored-label">Sponsored</p>
+      <div className="feed-meta" style={{ marginTop: '4px' }}>
+        <span className="muted">{data.advertiser_name}</span>
+      </div>
+      <p style={{ fontWeight: 600, marginTop: '6px' }}>{data.headline}</p>
+      <p className="feed-body" style={{ marginTop: '4px' }}>{data.body}</p>
+      <a
+        className="sponsored-cta"
+        href={data.cta_url}
+        target="_blank"
+        rel="noopener noreferrer nofollow sponsored"
+        onClick={() => track('ad_click', 'ad', id)}
+      >
+        {data.cta_label}
+      </a>
     </article>
   );
 }

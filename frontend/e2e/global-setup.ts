@@ -18,6 +18,8 @@ export default async function globalSetup(): Promise<void> {
   const origin = `http://localhost:${Number(process.env.E2E_PORT || 3000)}`;
 
   fs.mkdirSync(AUTH_DIR, { recursive: true });
+  // Marks this run so helpers create their own members and posts once per run (see media-helpers.ts).
+  fs.writeFileSync(path.join(AUTH_DIR, 'run.json'), JSON.stringify({ run: Date.now() }));
   for (const [name, email] of Object.entries(USERS)) {
     const res = await fetch(`${api}/api/v1/auth/login`, {
       method: 'POST',

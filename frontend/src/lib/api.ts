@@ -134,8 +134,22 @@ export interface CallCardData {
   day_rate: string | null; urgency: Urgency; application_count: number;
 }
 export interface FeedReason { code: string; text: string }
+export interface AdCardData {
+  id: string; advertiser_name: string; headline: string; body: string; media_url: string | null;
+  cta_label: string; cta_url: string; label: 'Sponsored';
+}
+export interface MediaItem {
+  slot: number; kind: 'still' | 'video'; url: string; thumb_url: string | null; poster_url: string | null;
+  mime: string; width: number | null; height: number | null; duration_ms: number | null;
+}
+export type ActivityEventType =
+  | 'react' | 'comment' | 'apply' | 'hide' | 'report' | 'message_start' | 'ad_click' | 'impression' | 'dwell' | 'skip';
+export interface ActivityEvent {
+  id: string; type: ActivityEventType; target_type: 'post' | 'profile' | 'crew_call' | 'ad' | 'job'; target_id: string; value?: number;
+}
 export type FeedItem =
   | { type: 'post'; id: string; reason: FeedReason; data: Post }
+  | { type: 'ad'; id: string; reason: FeedReason; data: AdCardData }
   | { type: 'person'; id: string; reason: FeedReason; data: PersonCardData }
   | { type: 'call'; id: string; reason: FeedReason; data: CallCardData };
 export type FeedFilter = 'for_you' | 'following' | 'rising' | 'nearby';
@@ -365,6 +379,52 @@ class ApiClient {
   }
   async reportPostComment(postId: string, commentId: string, reason: string) {
     return this.request<{ reported: boolean }>(`/posts/${postId}/comments/${commentId}/report`, { method: 'POST', body: { reason } });
+  }
+  // Profile media: 3 stills (slots 1-3) and one video (slot 4)
+  async getMyMedia() {
+    return this.request<MediaItem[]>('/profile-media');
+  }
+  async uploadStill(slot: number, file: File) {
+    if (!this.baseUrl) throw new Error(MISSING_API_URL);
+    const form = new FormData();
+    form.append('file', file);
+    const token = this.getToken();
+    const res = await fetch(`/api/v1/profile-media/stills/${slot}`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+    const data = await res.json();
+    if (!res.ok) throw new ApiError(res.status, data.error?.message || 'Upload failed', data.error?.code);
+    return data.data as MediaItem;
+  }
+  async deleteMedia(slot: number) {
+    return this.request<{ removed: boolean }>(`/profile-media/${slot}`, { method: 'DELETE' });
+  }
+  /** Video upload in three steps: ask for a signed form, send the file straight to storage with progress, then have the server check it. */
+  async uploadVideo(file: File, onProgress: (fraction: number) => void): Promise<MediaItem> {
+    const init = await this.request<{ key: string; upload: { url: string; fields: Record<string, string> } }>('/profile-media/video/init', {
+      method: 'POST', body: { mime: file.type || 'video/mp4', bytes: file.size },
+    });
+    await new Promise<void>((resolve, reject) => {
+      const form = new FormData();
+      Object.entries(init.upload.fields).forEach(([k, v]) => form.append(k, v));
+      form.append('file', file);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', init.upload.url);
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new ApiError(xhr.status, 'The upload was refused. Check the file is an MP4 under 40 MB.', 'UPLOAD_REFUSED')));
+      xhr.onerror = () => reject(new ApiError(0, 'The upload was interrupted. Check your connection and try again.', 'UPLOAD_FAILED'));
+      xhr.send(form);
+    });
+    onProgress(1);
+    return this.request<MediaItem>('/profile-media/video/complete', { method: 'POST', body: { key: init.key } });
+  }
+  // Activity
+  async sendEvents(events: ActivityEvent[]) {
+    return this.request<{ accepted: number; dropped: number }>('/events', { method: 'POST', body: { events } });
+  }
+  async resetRecommendations() {
+    return this.request<{ reset: boolean }>('/settings/activity/reset', { method: 'POST' });
+  }
+  async deleteActivityData() {
+    return this.request<{ events_deleted: number }>('/settings/activity', { method: 'DELETE' });
   }
   // Profile links
   async getMyLinks() {

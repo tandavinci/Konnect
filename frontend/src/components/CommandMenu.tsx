@@ -27,6 +27,7 @@ const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'g then t', label: 'Go to Teams' },
   { keys: 'g then m', label: 'Go to Messages' },
   { keys: 'g then p', label: 'Go to my profile' },
+  { keys: 'g then s', label: 'Go to Settings' },
   { keys: 'n', label: 'Open or close notifications' },
   { keys: 'j / k', label: 'Next or previous item in the Feed' },
   { keys: 'r', label: 'React to the selected post' },
@@ -43,6 +44,7 @@ const GO_KEYS: Record<string, string> = {
   t: '/teams',
   m: '/chat',
   p: '/profile',
+  s: '/settings',
 };
 
 export default function CommandMenu() {
@@ -115,6 +117,7 @@ export default function CommandMenu() {
         },
       },
       { id: 'verify', label: 'Verify my identity', icon: 'user', run: go('/verify') },
+      { id: 'settings', label: 'Settings and activity', icon: 'user', run: go('/settings') },
       { id: 'post', label: 'Post a job', icon: 'plus', run: go('/jobs?new=1') },
       { id: 'post-call', label: 'Post a crew call', icon: 'plus', run: go('/crewcalls/new') },
       { id: 'edit-profile', label: 'Edit profile', icon: 'user', run: go('/profile/edit') },

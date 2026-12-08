@@ -1,4 +1,5 @@
 'use client';
+import { track } from '@/lib/activity';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api, PostComment } from '@/lib/api';
@@ -37,6 +38,7 @@ export default function CommentSection({ postId, authorId, onCount }: { postId: 
     setActionError('');
     try {
       await api.addPostComment(postId, draft.trim());
+      track('comment', 'post', postId);
       setDraft('');
       await load();
     } catch (err) {

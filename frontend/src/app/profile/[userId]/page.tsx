@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
-import { api, ApiError, ProfileLink } from '@/lib/api';
+import { api, ApiError, MediaItem, ProfileLink } from '@/lib/api';
 import { errorText } from '@/lib/errors';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
@@ -11,6 +11,7 @@ import ErrorState from '@/components/ErrorState';
 import Link from 'next/link';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import ProfileLinks from '@/components/ProfileLinks';
+import ProfileMedia from '@/components/ProfileMedia';
 
 interface Profile {
   id: string;
@@ -30,6 +31,7 @@ interface Profile {
   follower_count: number;
   following_count: number;
   links: ProfileLink[];
+  media: MediaItem[];
 }
 
 function linkLabel(url: string, idx: number) {
@@ -194,6 +196,10 @@ export default function UserProfilePage() {
         </p>
       </section>
 
+      <section style={{ marginTop: '28px' }}>
+        <h2 style={{ marginBottom: '8px' }}>Photos and video</h2>
+        <ProfileMedia media={profile.media ?? []} />
+      </section>
       <section style={{ marginTop: '28px' }}>
         <h2 style={{ marginBottom: '8px' }}>Links</h2>
         <ProfileLinks links={profile.links ?? []} />

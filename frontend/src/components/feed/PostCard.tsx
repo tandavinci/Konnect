@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { api, FeedReason, Post } from '@/lib/api';
 import { errorText } from '@/lib/errors';
+import { track } from '@/lib/activity';
 import { useAuth } from '@/context/AuthContext';
 import { timeAgo } from '@/lib/time';
 import VerifiedBadge from '../VerifiedBadge';
@@ -31,6 +32,7 @@ export default function PostCard({
       const next = was ? await api.unreactToPost(id) : await api.reactToPost(id);
       setReacted(next.reacted);
       setReactions(next.reaction_count);
+      if (!was) track('react', 'post', id);
     } catch (err) {
       setReacted(was);
       setReactions((n) => n + (was ? 1 : -1));
@@ -42,6 +44,7 @@ export default function PostCard({
     e.preventDefault();
     try {
       await api.reportPost(id, reportReason.trim());
+      track('report', 'post', id);
       setReporting(false);
       setReportSent(true);
     } catch (err) {

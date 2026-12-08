@@ -11,6 +11,7 @@ import RequireAuth from '@/components/RequireAuth';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InterestsSection from '@/components/InterestsSection';
 import LinksSection from '@/components/LinksSection';
+import MediaSection from '@/components/MediaSection';
 
 const SKILL_CATEGORIES: { value: Skill['category']; label: string }[] = [
   { value: 'technical', label: 'Technical' },
@@ -114,6 +115,7 @@ function ProfileEdit() {
             {liveOff && <p role="status" className="muted" style={{ marginTop: '10px', fontSize: '14px' }}>Live location removed.</p>}
           </section>
 
+          <MediaSection />
           <InterestsSection />
           <LinksSection />
           <section aria-labelledby="skills-heading">

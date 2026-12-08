@@ -49,6 +49,7 @@ export default function UserMenu() {
           <Link href="/profile" role="menuitem" onClick={() => setOpen(false)}>My profile</Link>
           <Link href="/profile/edit" role="menuitem" onClick={() => setOpen(false)}>Skills, gear, dates</Link>
           <Link href="/verify" role="menuitem" onClick={() => setOpen(false)}>Verify identity</Link>
+          <Link href="/settings" role="menuitem" onClick={() => setOpen(false)}>Settings</Link>
           <Link href="/applications" role="menuitem" onClick={() => setOpen(false)}>My applications</Link>
           <button role="menuitem" onClick={() => { setOpen(false); logout(); }}>Log out</button>
           <div className="user-menu-theme">

@@ -11,7 +11,8 @@ import InterestsNudge from '@/components/InterestsNudge';
 import { useHotkeys } from '@/components/useHotkeys';
 import { useToast } from '@/components/Toast';
 import PostCard from '@/components/feed/PostCard';
-import { CrewCallCard, PersonCard } from '@/components/feed/Cards';
+import { CrewCallCard, PersonCard, SponsoredCard } from '@/components/feed/Cards';
+import { observePost, setTrackingConsent, track } from '@/lib/activity';
 import ComposePost from '@/components/feed/ComposePost';
 import { NEW_POST_EVENT } from '@/lib/events';
 
@@ -48,7 +49,9 @@ function Feed() {
   const [error, setError] = useState('');
   const [moreError, setMoreError] = useState('');
   const [composing, setComposing] = useState(false);
+  const [consent, setConsent] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const observed = useRef(new Map<Element, () => void>());
   const selected = useRef(-1);
   const requestId = useRef(0);
 
@@ -73,6 +76,20 @@ function Feed() {
   }, []);
 
   useEffect(() => { load(filter); }, [filter, load]);
+  // Tracking stays off unless Settings > Activity turned it on. Read live, so a change there applies here.
+  useEffect(() => {
+    api.getSettings().then((s) => { setTrackingConsent(s.tracking_consent); setConsent(s.tracking_consent); }).catch(() => setTrackingConsent(false));
+  }, []);
+  // With tracking on, watch each post for impressions and dwell. With it off nothing is observed or queued.
+  useEffect(() => {
+    if (!consent) return;
+    const seen = observed.current;
+    document.querySelectorAll<HTMLElement>('[data-feed-item][data-item-type="post"]').forEach((el) => {
+      if (!seen.has(el) && el.dataset.itemId) seen.set(el, observePost(el, el.dataset.itemId));
+    });
+    seen.forEach((stop, el) => { if (!el.isConnected) { stop(); seen.delete(el); } });
+  }, [items, consent]);
+  useEffect(() => () => { observed.current.forEach((stop) => stop()); observed.current.clear(); }, []);
 
   const loadMore = useCallback(async () => {
     if (!cursor || loadingMore) return;
@@ -113,7 +130,9 @@ function Feed() {
   const hide = useCallback(async (id: string) => {
     const gone = items.find((i) => i.id === id);
     if (!gone) return;
+    if (gone.type === 'ad') return;
     setItems((prev) => prev.filter((i) => i.id !== id));
+    track('hide', gone.type === 'post' ? 'post' : gone.type === 'call' ? 'crew_call' : 'profile', id);
     try {
       await api.hideFeedItem(gone.type, id);
     } catch (err) {
@@ -190,6 +209,7 @@ function Feed() {
         <div role="feed" aria-busy={loadingMore}>
           {items.map((item) => {
             if (item.type === 'post') return <PostCard key={`post:${item.id}`} id={item.id} reason={item.reason} data={item.data} onHide={hide} onDeleted={(id) => setItems((p) => p.filter((i) => i.id !== id))} />;
+            if (item.type === 'ad') return <SponsoredCard key={`ad:${item.id}`} id={item.id} data={item.data} />;
             if (item.type === 'person') return <PersonCard key={`person:${item.id}`} id={item.id} reason={item.reason} data={item.data} onHide={hide} />;
             return <CrewCallCard key={`call:${item.id}`} id={item.id} reason={item.reason} data={item.data} onHide={hide} />;
           })}

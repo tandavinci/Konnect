@@ -10,7 +10,8 @@ import ErrorState from '@/components/ErrorState';
 import Link from 'next/link';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import ProfileLinks from '@/components/ProfileLinks';
-import type { ProfileLink } from '@/lib/api';
+import ProfileMedia from '@/components/ProfileMedia';
+import type { MediaItem, ProfileLink } from '@/lib/api';
 
 export default function ProfilePage() {
   const { user, loading: authLoading, refreshUser } = useAuth();
@@ -20,6 +21,7 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [links, setLinks] = useState<ProfileLink[]>([]);
+  const [media, setMedia] = useState<MediaItem[]>([]);
   const [error, setError] = useState('');
 
   const loadFullProfile = useCallback(async () => {
@@ -29,6 +31,7 @@ export default function ProfilePage() {
       const profile = await api.getMe();
       setBio(profile.bio || '');
       setLinks(await api.getMyLinks().catch(() => []));
+      setMedia(await api.getMyMedia().catch(() => []));
     } catch (err) {
       setError(errorText(err, "Couldn't load your profile. Try again."));
     } finally {
@@ -153,6 +156,11 @@ export default function ProfilePage() {
             {bio || 'No bio yet. Add your craft, gear and recent credits so producers know what you bring.'}
           </p>
         )}
+      </section>
+      <hr className="divider" />
+      <section aria-labelledby="media-heading">
+        <h2 id="media-heading" style={{ marginBottom: '12px' }}>Photos and video</h2>
+        <ProfileMedia media={media} own />
       </section>
       <hr className="divider" />
       <section aria-labelledby="links-heading">
