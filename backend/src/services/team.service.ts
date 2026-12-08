@@ -1,4 +1,5 @@
-import { query } from '../config/database';
+import type { PoolClient } from 'pg';
+import { query, withTransaction } from '../config/database';
 import { AppError } from '../middleware/errorHandler';
 import { PaginationParams } from '../utils/pagination';
 import { notificationService } from './notification.service';
@@ -10,9 +11,18 @@ function getIO() {
 }
 
 export class TeamService {
+  private async requireActiveMember(teamId: string, userId: string) {
+    const membership = await query(
+      `SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2 AND status = 'active'`,
+      [teamId, userId]
+    );
+    if (membership.rows.length === 0) throw new AppError(403, 'You\'re not on this team.', 'FORBIDDEN');
+  }
+
   /**
    * Create a project team (usually from accepted crew call applicants).
-   * Automatically adds the owner and all accepted applicants as members.
+   * Adds the owner and the listed members in one transaction.
+   * Members must be accepted applicants of a crew call the owner posted.
    */
   async createTeam(ownerId: string, data: {
     name: string;
@@ -23,7 +33,67 @@ export class TeamService {
     location?: string;
     member_ids?: { user_id: string; role: string }[];
   }) {
-    const result = await query(
+    const members = (data.member_ids || []).filter((m) => m.user_id !== ownerId);
+
+    if (members.length > 0 && !data.crew_call_id) {
+      throw new AppError(403, 'You can only add people who were accepted on your crew call.', 'FORBIDDEN');
+    }
+
+    const team = await withTransaction(async (client) => {
+      if (data.crew_call_id) {
+        const call = await client.query(`SELECT poster_id FROM crew_calls WHERE id = $1`, [data.crew_call_id]);
+        if (call.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
+        if (call.rows[0].poster_id !== ownerId) {
+          throw new AppError(403, 'You can only form a team from your own crew call.', 'FORBIDDEN');
+        }
+
+        if (members.length > 0) {
+          const accepted = await client.query(
+            `SELECT applicant_id FROM crew_call_applications
+             WHERE crew_call_id = $1 AND status = 'accepted' AND applicant_id = ANY($2::uuid[])`,
+            [data.crew_call_id, members.map((m) => m.user_id)]
+          );
+          const acceptedIds = new Set(accepted.rows.map((r) => r.applicant_id));
+          if (members.some((m) => !acceptedIds.has(m.user_id))) {
+            throw new AppError(403, 'You can only add people who were accepted on your crew call.', 'FORBIDDEN');
+          }
+        }
+      }
+
+      return this.insertTeam(client, ownerId, data, members);
+    });
+
+    // After commit: tell members, then post the first chat message
+    for (const member of members) {
+      notificationService.create({
+        userId: member.user_id,
+        type: 'TEAM_FORMED',
+        title: 'You\'re on a new team',
+        body: `You're on "${data.name}". Open the team to see who's on it.`,
+        data: { teamId: team.id, team_id: team.id, type: 'TEAM_FORMED' },
+      }).catch(() => {});
+    }
+
+    const ownerInfo = await query(`SELECT full_name FROM users WHERE id = $1`, [ownerId]);
+    await this.insertMessage(team.id, ownerId, `${ownerInfo.rows[0]?.full_name || 'Owner'} started the team.`, 'system');
+
+    return team;
+  }
+
+  private async insertTeam(
+    client: PoolClient,
+    ownerId: string,
+    data: {
+      name: string;
+      description?: string;
+      crew_call_id?: string;
+      project_start?: string;
+      project_end?: string;
+      location?: string;
+    },
+    members: { user_id: string; role: string }[]
+  ) {
+    const result = await client.query(
       `INSERT INTO project_teams (name, description, owner_id, crew_call_id, project_start, project_end, location)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
       [data.name, data.description || null, ownerId, data.crew_call_id || null,
@@ -31,86 +101,82 @@ export class TeamService {
     );
     const team = result.rows[0];
 
-    // Add owner as first member
-    const ownerInfo = await query(
-      `SELECT full_name FROM users WHERE id = $1`, [ownerId]
-    );
-    await query(
+    await client.query(
       `INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)`,
       [team.id, ownerId, 'Producer / Owner']
     );
 
-    // Add other members if provided
-    if (data.member_ids && data.member_ids.length > 0) {
-      for (const member of data.member_ids) {
-        await query(
-          `INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)
-           ON CONFLICT (team_id, user_id) DO NOTHING`,
-          [team.id, member.user_id, member.role]
-        );
-
-        // Notify each member
-        notificationService.create({
-          userId: member.user_id,
-          type: 'rave_received',
-          title: 'You\'re on a new team',
-          body: `You're on "${data.name}". Open the team to see who's on it.`,
-          data: { teamId: team.id, type: 'team_added' },
-        }).catch(() => {});
-      }
+    for (const member of members) {
+      await client.query(
+        `INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)
+         ON CONFLICT (team_id, user_id) DO NOTHING`,
+        [team.id, member.user_id, member.role]
+      );
     }
-
-    // Send system message to team chat
-    await this.sendMessage(team.id, ownerId, `${ownerInfo.rows[0]?.full_name || 'Owner'} started the team.`, 'system');
 
     return team;
   }
 
   /**
    * Create a team directly from a crew call (all accepted applicants become members).
+   * Requires an OPEN call owned by the caller. The team, its members and the
+   * FILLED status change commit together or not at all.
    */
-  async createTeamFromCrewCall(ownerId: string, crewCallId: string, teamName: string) {
-    // Get the crew call info
-    const call = await query(
-      `SELECT cc.*, ct.craft_name FROM crew_calls cc
-       LEFT JOIN crafts_taxonomy ct ON ct.id = cc.target_craft_id
-       WHERE cc.id = $1 AND cc.poster_id = $2`,
-      [crewCallId, ownerId]
-    );
-    if (call.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call under your account.', 'NOT_FOUND');
+  async createTeamFromCrewCall(ownerId: string, crewCallId: string, teamName?: string) {
+    const { team, members, name } = await withTransaction(async (client) => {
+      // Lock the call so two requests can't both form a team from it
+      const call = await client.query(
+        `SELECT * FROM crew_calls WHERE id = $1 AND poster_id = $2 FOR UPDATE`,
+        [crewCallId, ownerId]
+      );
+      if (call.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call under your account.', 'NOT_FOUND');
+      if (call.rows[0].status !== 'OPEN') {
+        throw new AppError(409, 'This crew call is no longer open, so a team can\'t be formed from it.', 'CREW_CALL_CLOSED');
+      }
 
-    // Get all accepted applicants
-    const accepted = await query(
-      `SELECT cca.applicant_id, ct.craft_name
-       FROM crew_call_applications cca
-       JOIN users u ON u.id = cca.applicant_id
-       LEFT JOIN user_profiles up ON up.user_id = cca.applicant_id
-       LEFT JOIN crafts_taxonomy ct ON ct.id = up.primary_craft_id
-       WHERE cca.crew_call_id = $1 AND cca.status = 'accepted'`,
-      [crewCallId]
-    );
+      const accepted = await client.query(
+        `SELECT cca.applicant_id, ct.craft_name
+         FROM crew_call_applications cca
+         LEFT JOIN user_profiles up ON up.user_id = cca.applicant_id
+         LEFT JOIN crafts_taxonomy ct ON ct.id = up.primary_craft_id
+         WHERE cca.crew_call_id = $1 AND cca.status = 'accepted'`,
+        [crewCallId]
+      );
+      const memberList = accepted.rows.map((a) => ({
+        user_id: a.applicant_id as string,
+        role: (a.craft_name as string) || 'Crew',
+      }));
 
-    const members = accepted.rows.map((a) => ({
-      user_id: a.applicant_id,
-      role: a.craft_name || 'Crew',
-    }));
+      const teamData = {
+        name: teamName || call.rows[0].title,
+        description: call.rows[0].description,
+        crew_call_id: crewCallId,
+        project_start: call.rows[0].start_date,
+        project_end: call.rows[0].end_date,
+        location: call.rows[0].location_city,
+      };
+      const created = await this.insertTeam(client, ownerId, teamData, memberList);
 
-    const team = await this.createTeam(ownerId, {
-      name: teamName || call.rows[0].title,
-      description: call.rows[0].description,
-      crew_call_id: crewCallId,
-      project_start: call.rows[0].start_date,
-      project_end: call.rows[0].end_date,
-      location: call.rows[0].location_city,
-      member_ids: members,
+      await client.query(`UPDATE crew_calls SET status = 'FILLED', updated_at = NOW() WHERE id = $1`, [crewCallId]);
+
+      return { team: created, members: memberList, name: teamData.name };
     });
 
-    // Mark crew call as filled
-    await query(`UPDATE crew_calls SET status = 'FILLED', updated_at = NOW() WHERE id = $1`, [crewCallId]);
+    for (const member of members) {
+      notificationService.create({
+        userId: member.user_id,
+        type: 'TEAM_FORMED',
+        title: 'You\'re on a new team',
+        body: `You're on "${name}". Open the team to see who's on it.`,
+        data: { teamId: team.id, team_id: team.id, crewCallId, crew_call_id: crewCallId, type: 'TEAM_FORMED' },
+      }).catch(() => {});
+    }
+
+    const ownerInfo = await query(`SELECT full_name FROM users WHERE id = $1`, [ownerId]);
+    await this.insertMessage(team.id, ownerId, `${ownerInfo.rows[0]?.full_name || 'Owner'} started the team.`, 'system');
 
     return team;
   }
-
   /**
    * Get all teams the user is a member of.
    */
@@ -161,7 +227,16 @@ export class TeamService {
   /**
    * Send a message to the team group chat.
    */
-  async sendMessage(teamId: string, senderId: string, messageText: string, messageType: string = 'text') {
+  async sendMessage(teamId: string, senderId: string, messageText: string) {
+    await this.requireActiveMember(teamId, senderId);
+    return this.insertMessage(teamId, senderId, messageText, 'text');
+  }
+
+  /**
+   * Store and broadcast a message without a membership check. Only for system
+   * messages written by this service (for example "X left the team").
+   */
+  private async insertMessage(teamId: string, senderId: string, messageText: string, messageType: string) {
     const result = await query(
       `INSERT INTO team_messages (team_id, sender_id, message_text, message_type)
        VALUES ($1, $2, $3, $4) RETURNING *`,
@@ -224,29 +299,37 @@ export class TeamService {
     if (team.rows.length === 0) throw new AppError(404, 'We couldn\'t find that team.', 'NOT_FOUND');
     if (team.rows[0].owner_id !== ownerId) throw new AppError(403, 'Only the team owner can add people.', 'FORBIDDEN');
 
+    let upserted;
     try {
-      await query(
-        `INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)`,
+      // A person who left or was removed can be added again: reactivate the row.
+      upserted = await query(
+        `INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)
+         ON CONFLICT (team_id, user_id) DO UPDATE
+           SET status = 'active', role = EXCLUDED.role, joined_at = NOW()
+           WHERE team_members.status <> 'active'
+         RETURNING id`,
         [teamId, userId, role]
       );
     } catch (err: any) {
-      if (err.code === '23505') throw new AppError(409, 'That person is already on the team.', 'DUPLICATE');
+      if (err.code === '23503') throw new AppError(404, 'We couldn\'t find that person.', 'NOT_FOUND');
       throw err;
+    }
+    if (upserted.rows.length === 0) {
+      throw new AppError(409, 'That person is already on the team.', 'DUPLICATE');
     }
 
     // Notify the new member
     notificationService.create({
       userId,
-      type: 'rave_received',
-      title: 'You\'re on a new team',
+      type: 'TEAM_MEMBER_ADDED',
+      title: 'You\'ve been added to a team',
       body: `You're on "${team.rows[0].name}". Open the team to see who's on it.`,
-      data: { teamId, type: 'team_added' },
+      data: { teamId, team_id: teamId, type: 'TEAM_MEMBER_ADDED' },
     }).catch(() => {});
 
     // System message
     const newMember = await query(`SELECT full_name FROM users WHERE id = $1`, [userId]);
-    await this.sendMessage(teamId, ownerId, `${newMember.rows[0]?.full_name} joined the team as ${role}`, 'system');
-
+    await this.insertMessage(teamId, ownerId, `${newMember.rows[0]?.full_name} joined the team as ${role}`, 'system');
     return { added: true };
   }
 
@@ -262,13 +345,14 @@ export class TeamService {
       throw new AppError(403, 'Only the team owner can remove people.', 'FORBIDDEN');
     }
 
-    await query(
-      `UPDATE team_members SET status = 'left' WHERE team_id = $1 AND user_id = $2`,
-      [teamId, userId]
+    const updated = await query(
+      `UPDATE team_members SET status = $3 WHERE team_id = $1 AND user_id = $2 AND status = 'active' RETURNING id`,
+      [teamId, userId, requesterId === userId ? 'left' : 'removed']
     );
+    if (updated.rows.length === 0) throw new AppError(404, 'That person isn\'t on the team.', 'NOT_FOUND');
 
     const memberInfo = await query(`SELECT full_name FROM users WHERE id = $1`, [userId]);
-    await this.sendMessage(teamId, requesterId, `${memberInfo.rows[0]?.full_name} left the team`, 'system');
+    await this.insertMessage(teamId, requesterId, `${memberInfo.rows[0]?.full_name} ${requesterId === userId ? 'left' : 'was removed from'} the team`, 'system');
 
     return { removed: true };
   }

@@ -1,5 +1,14 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { authenticate } from '../middleware';
+import { authenticate, validate } from '../middleware';
+import {
+  teamIdParamsSchema,
+  teamMemberParamsSchema,
+  createTeamSchema,
+  createTeamFromCrewCallSchema,
+  teamMessageSchema,
+  teamMessagesQuerySchema,
+  addTeamMemberSchema,
+} from '../validators/team.validators';
 import { teamService } from '../services/team.service';
 import { success, created } from '../utils/response';
 
@@ -9,7 +18,7 @@ const router = Router();
  * POST /api/v1/teams
  * Create a new project team.
  */
-router.post('/', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/', authenticate, validate(createTeamSchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const team = await teamService.createTeam(req.user!.userId, req.body);
     return created(res, team);
@@ -20,7 +29,7 @@ router.post('/', authenticate, async (req: Request, res: Response, next: NextFun
  * POST /api/v1/teams/from-crew-call
  * Create a team from accepted crew call applicants.
  */
-router.post('/from-crew-call', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/from-crew-call', authenticate, validate(createTeamFromCrewCallSchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { crew_call_id, team_name } = req.body;
     const team = await teamService.createTeamFromCrewCall(req.user!.userId, crew_call_id, team_name);
@@ -43,7 +52,7 @@ router.get('/', authenticate, async (req: Request, res: Response, next: NextFunc
  * GET /api/v1/teams/:teamId
  * Get team details with member list.
  */
-router.get('/:teamId', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:teamId', authenticate, validate(teamIdParamsSchema, 'params'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const team = await teamService.getTeamDetails(req.params.teamId, req.user!.userId);
     return success(res, team);
@@ -54,7 +63,7 @@ router.get('/:teamId', authenticate, async (req: Request, res: Response, next: N
  * GET /api/v1/teams/:teamId/messages
  * Get group chat messages for a team.
  */
-router.get('/:teamId/messages', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:teamId/messages', authenticate, validate(teamIdParamsSchema, 'params'), validate(teamMessagesQuerySchema, 'query'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const limit = Math.min(100, parseInt((req.query.limit as string) || '50', 10));
     const before = req.query.before as string | undefined;
@@ -67,13 +76,9 @@ router.get('/:teamId/messages', authenticate, async (req: Request, res: Response
  * POST /api/v1/teams/:teamId/messages
  * Send a message to the team group chat.
  */
-router.post('/:teamId/messages', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/:teamId/messages', authenticate, validate(teamIdParamsSchema, 'params'), validate(teamMessageSchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { message_text } = req.body;
-    if (!message_text || !message_text.trim()) {
-      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Write a message before sending.' } });
-    }
-    const message = await teamService.sendMessage(req.params.teamId, req.user!.userId, message_text.trim());
+    const message = await teamService.sendMessage(req.params.teamId, req.user!.userId, req.body.message_text);
     return created(res, message);
   } catch (err) { next(err); }
 });
@@ -82,7 +87,7 @@ router.post('/:teamId/messages', authenticate, async (req: Request, res: Respons
  * POST /api/v1/teams/:teamId/members
  * Add a member to the team (owner only).
  */
-router.post('/:teamId/members', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/:teamId/members', authenticate, validate(teamIdParamsSchema, 'params'), validate(addTeamMemberSchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { user_id, role } = req.body;
     const result = await teamService.addMember(req.params.teamId, req.user!.userId, user_id, role || 'Crew');
@@ -94,7 +99,7 @@ router.post('/:teamId/members', authenticate, async (req: Request, res: Response
  * DELETE /api/v1/teams/:teamId/members/:userId
  * Remove a member or leave the team.
  */
-router.delete('/:teamId/members/:userId', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.delete('/:teamId/members/:userId', authenticate, validate(teamMemberParamsSchema, 'params'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await teamService.removeMember(req.params.teamId, req.user!.userId, req.params.userId);
     return success(res, result);
