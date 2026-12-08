@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
-import { getSocket } from '@/lib/socket';
+import type { Socket } from 'socket.io-client';
+import { subscribeSocket } from '@/lib/socket';
 import { errorText } from '@/lib/errors';
 import Icon from './Icon';
 import NotificationDrawer, { Notification } from './NotificationDrawer';
@@ -15,6 +16,8 @@ import { TOGGLE_NOTIFICATIONS_EVENT } from './CommandMenu';
 const navLinks = [
   { href: '/feed', label: 'Feed' },
   { href: '/jobs', label: 'Jobs' },
+  { href: '/crewcalls', label: 'Crew calls' },
+  { href: '/teams', label: 'Teams' },
   { href: '/discover', label: 'Discover' },
   { href: '/chat', label: 'Messages' },
 ];
@@ -34,13 +37,20 @@ export default function NavHeader() {
   useEffect(() => {
     if (!user) return;
     api.getUnreadCount().then((data) => setUnreadCount(data.unread_count)).catch(() => {});
-    const socket = getSocket();
-    if (!socket) return;
-    socket.on('notification', (notif: Notification) => {
+    const onNotification = (notif: Notification) => {
       setUnreadCount((prev) => prev + 1);
       setNotifications((prev) => [notif, ...prev].slice(0, 20));
+    };
+    // Attach on every (re)connect, not once: the socket may not exist yet when this mounts.
+    const held: { socket: Socket | null } = { socket: null };
+    const unsubscribe = subscribeSocket((socket) => {
+      if (held.socket) { held.socket.off('notification', onNotification); held.socket = null; }
+      if (socket) { socket.on('notification', onNotification); held.socket = socket; }
     });
-    return () => { socket.off('notification'); };
+    return () => {
+      unsubscribe();
+      if (held.socket) held.socket.off('notification', onNotification);
+    };
   }, [user]);
 
   const loadNotifications = useCallback(async () => {
@@ -98,7 +108,7 @@ export default function NavHeader() {
               <Link
                 key={link.href}
                 href={link.href}
-                className={`nav-link ${pathname === link.href ? 'nav-link-active' : ''}`}
+                className={`nav-link ${pathname === link.href || pathname.startsWith(link.href + '/') ? 'nav-link-active' : ''}`}
               >
                 {link.label}
               </Link>

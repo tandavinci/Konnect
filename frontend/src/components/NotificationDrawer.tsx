@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import Link from 'next/link';
 import Icon, { IconName } from './Icon';
 import { SkeletonRows } from './Skeleton';
 import ErrorState from './ErrorState';
@@ -22,7 +23,38 @@ export interface Notification {
   title: string;
   body?: string | null;
   read_at?: string | null;
+  data?: Record<string, any> | null;
   created_at: string;
+}
+
+const TYPE_LABEL: Partial<Record<NotificationType, string>> = {
+  CREW_CALL_INVITE: 'Crew call near you',
+  CREW_CALL_APPLICATION: 'New applicant',
+  CREW_CALL_ACCEPTED: 'You were accepted',
+  CREW_CALL_REJECTED: 'Application declined',
+  TEAM_FORMED: 'Team formed',
+  TEAM_MEMBER_ADDED: 'Added to a team',
+};
+
+// Where a notification leads, from the ids the backend puts in its data.
+function hrefFor(n: Notification): string | null {
+  const d = n.data || {};
+  switch (n.type) {
+    case 'CREW_CALL_INVITE':
+    case 'CREW_CALL_APPLICATION':
+    case 'CREW_CALL_ACCEPTED':
+    case 'CREW_CALL_REJECTED': {
+      const id = d.crew_call_id || d.crewCallId;
+      return id ? `/crewcalls/${id}` : null;
+    }
+    case 'TEAM_FORMED':
+    case 'TEAM_MEMBER_ADDED': {
+      const id = d.team_id || d.teamId;
+      return id ? `/teams/${id}` : null;
+    }
+    default:
+      return null;
+  }
 }
 
 function iconFor(type?: NotificationType): IconName {
@@ -107,7 +139,12 @@ export default function NotificationDrawer({
               <div key={n.id} className={`notif-row ${n.read_at ? '' : 'unread'}`}>
                 <span className="icon"><Icon name={iconFor(n.type)} /></span>
                 <div>
-                  <p style={{ fontSize: '14px', fontWeight: n.read_at ? 400 : 600 }}>{n.title}</p>
+                  {n.type && TYPE_LABEL[n.type] && (
+                    <p className="muted" style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '2px' }}>{TYPE_LABEL[n.type]}</p>
+                  )}
+                  <p style={{ fontSize: '14px', fontWeight: n.read_at ? 400 : 600 }}>
+                    {hrefFor(n) ? <Link href={hrefFor(n)!} onClick={onClose}>{n.title}</Link> : n.title}
+                  </p>
                   {n.body && <p className="muted" style={{ fontSize: '13px', marginTop: '2px' }}>{n.body}</p>}
                   <p className="muted" style={{ fontSize: '12px', marginTop: '4px' }}>
                     {new Date(n.created_at).toLocaleString()}

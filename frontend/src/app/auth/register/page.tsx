@@ -21,7 +21,7 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       await register(email, password, fullName);
-      router.push('/');
+      router.push('/onboarding');
     } catch (err) {
       setError(errorText(err, "Couldn't create your account. Check the details and try again."));
     } finally {

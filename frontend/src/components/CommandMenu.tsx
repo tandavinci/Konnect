@@ -21,6 +21,8 @@ const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'g then f', label: 'Go to Feed' },
   { keys: 'g then j', label: 'Go to Jobs' },
   { keys: 'g then d', label: 'Go to Discover' },
+  { keys: 'g then c', label: 'Go to Crew calls' },
+  { keys: 'g then t', label: 'Go to Teams' },
   { keys: 'g then m', label: 'Go to Messages' },
   { keys: 'g then p', label: 'Go to my profile' },
   { keys: 'n', label: 'Open or close notifications' },
@@ -32,6 +34,8 @@ const GO_KEYS: Record<string, string> = {
   f: '/feed',
   j: '/jobs',
   d: '/discover',
+  c: '/crewcalls',
+  t: '/teams',
   m: '/chat',
   p: '/profile',
 };
@@ -74,6 +78,9 @@ export default function CommandMenu() {
       { id: 'feed', label: 'Go to Feed', icon: 'heart', hint: 'g f', run: go('/feed') },
       { id: 'jobs', label: 'Go to Jobs', icon: 'briefcase', hint: 'g j', run: go('/jobs') },
       { id: 'discover', label: 'Go to Discover', icon: 'pin', hint: 'g d', run: go('/discover') },
+      { id: 'crewcalls', label: 'Crew calls', icon: 'calendar', hint: 'g c', run: go('/crewcalls') },
+      { id: 'teams', label: 'Teams', icon: 'users', hint: 'g t', run: go('/teams') },
+      { id: 'applications', label: 'My applications', icon: 'inbox', run: go('/applications') },
       { id: 'chat', label: 'Go to Messages', icon: 'chat', hint: 'g m', run: go('/chat') },
       { id: 'profile', label: 'Go to my Profile', icon: 'user', hint: 'g p', run: go('/profile') },
       {
@@ -84,6 +91,8 @@ export default function CommandMenu() {
         run: () => window.dispatchEvent(new Event(TOGGLE_NOTIFICATIONS_EVENT)),
       },
       { id: 'post', label: 'Post a job', icon: 'plus', run: go('/jobs?new=1') },
+      { id: 'post-call', label: 'Post a crew call', icon: 'plus', run: go('/crewcalls/new') },
+      { id: 'edit-profile', label: 'Edit profile', icon: 'user', run: go('/profile/edit') },
       { id: 'help', label: 'Keyboard shortcuts', icon: 'keyboard', hint: '?', run: () => setMode('help') },
       { id: 'logout', label: 'Log out', icon: 'logout', run: () => { logout(); router.push('/'); } },
     ];
@@ -191,7 +200,7 @@ export default function CommandMenu() {
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Type a command, like jobs or profile"
+              placeholder="Type a command, like crew calls or profile"
               aria-label="Search commands"
               role="combobox"
               aria-expanded="true"
@@ -219,7 +228,7 @@ export default function CommandMenu() {
               ))}
               {filtered.length === 0 && (
                 <li className="muted" style={{ padding: '16px 18px', fontSize: '14px' }}>
-                  Nothing matches &ldquo;{query}&rdquo;. Try Jobs, Feed or Profile.
+                  Nothing matches &ldquo;{query}&rdquo;. Try Jobs, Crew calls or Profile.
                 </li>
               )}
             </ul>

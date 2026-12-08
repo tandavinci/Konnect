@@ -104,6 +104,12 @@ export default function ProfilePage() {
         </div>
       </section>
 
+      <p style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', marginTop: '24px', fontSize: '14px' }}>
+        <Link href="/profile/edit">Edit skills, gear and availability</Link>
+        <Link href="/onboarding">Change craft and home base</Link>
+        <Link href="/applications">My applications</Link>
+        <Link href="/teams">My teams</Link>
+      </p>
       <hr className="divider" />
 
       <section aria-labelledby="bio-heading">
