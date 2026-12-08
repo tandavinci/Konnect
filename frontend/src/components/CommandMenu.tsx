@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import Icon, { IconName } from './Icon';
 import { useHotkeys } from './useHotkeys';
+import { NEW_POST_EVENT } from '@/lib/events';
 
 export const TOGGLE_NOTIFICATIONS_EVENT = 'konnect:toggle-notifications';
 
@@ -27,6 +28,9 @@ const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'g then m', label: 'Go to Messages' },
   { keys: 'g then p', label: 'Go to my profile' },
   { keys: 'n', label: 'Open or close notifications' },
+  { keys: 'j / k', label: 'Next or previous item in the Feed' },
+  { keys: 'r', label: 'React to the selected post' },
+  { keys: 'h', label: 'Hide the selected item' },
   { keys: '/', label: 'Focus the search box on a page' },
   { keys: 'Esc', label: 'Close menus, drawers and forms' },
 ];
@@ -101,6 +105,16 @@ export default function CommandMenu() {
         hint: 'n',
         run: () => window.dispatchEvent(new Event(TOGGLE_NOTIFICATIONS_EVENT)),
       },
+      {
+        id: 'new-post',
+        label: 'New post',
+        icon: 'plus',
+        run: () => {
+          if (window.location.pathname === '/feed') window.dispatchEvent(new Event(NEW_POST_EVENT));
+          else router.push('/feed?compose=1');
+        },
+      },
+      { id: 'verify', label: 'Verify my identity', icon: 'user', run: go('/verify') },
       { id: 'post', label: 'Post a job', icon: 'plus', run: go('/jobs?new=1') },
       { id: 'post-call', label: 'Post a crew call', icon: 'plus', run: go('/crewcalls/new') },
       { id: 'edit-profile', label: 'Edit profile', icon: 'user', run: go('/profile/edit') },

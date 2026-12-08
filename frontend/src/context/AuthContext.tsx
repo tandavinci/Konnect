@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api, UserSettings } from '@/lib/api';
+import { api, ApiError, UserSettings } from '@/lib/api';
 import { connectSocket, disconnectSocket } from '@/lib/socket';
 
 interface User {
@@ -42,10 +42,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       const userData = await api.getMe();
       setUser(userData);
-    } catch {
+    } catch (err) {
       setUser(null);
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
+      // Only a rejected session ends it. A dropped request (network, or a navigation that aborts the fetch) must not log the user out.
+      if (err instanceof ApiError && err.status === 401) {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+      }
     } finally {
       setLoading(false);
     }

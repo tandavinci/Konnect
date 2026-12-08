@@ -105,6 +105,41 @@ export interface VerificationStatus {
 }
 export interface FollowState { following: boolean; follower_count: number; following_count: number }
 export interface ProfileLink { id: string; label: string; url: string; platform: 'imdb' | 'youtube' | 'instagram' | 'vimeo' | 'website'; position: number }
+export interface PostMedia { id: string; position: number; url: string; mime: string }
+export interface PostTag { id: number; label: string; kind: string }
+export interface Post {
+  id: string;
+  author_id: string;
+  author_name: string;
+  author_craft: string | null;
+  author_verified: boolean;
+  kind: 'text' | 'image' | 'link';
+  body: string;
+  link_url: string | null;
+  media: PostMedia[];
+  interests: PostTag[];
+  reaction_count: number;
+  comment_count: number;
+  reacted: boolean;
+  created_at: string;
+}
+export interface PostComment { id: string; post_id: string; author_id: string; author_name: string; author_verified: boolean; body: string; created_at: string }
+export interface PersonCardData {
+  id: string; full_name: string; headshot_url: string | null; craft_name: string | null;
+  home_city: string | null; home_state: string | null; total_raves: number; verified: boolean;
+}
+export interface CallCardData {
+  id: string; title: string; poster_id: string; poster_name: string; target_craft: string | null;
+  start_date: string; end_date: string; location_city: string | null; location_state: string | null;
+  day_rate: string | null; urgency: Urgency; application_count: number;
+}
+export interface FeedReason { code: string; text: string }
+export type FeedItem =
+  | { type: 'post'; id: string; reason: FeedReason; data: Post }
+  | { type: 'person'; id: string; reason: FeedReason; data: PersonCardData }
+  | { type: 'call'; id: string; reason: FeedReason; data: CallCardData };
+export type FeedFilter = 'for_you' | 'following' | 'rising' | 'nearby';
+export interface FeedPage { items: FeedItem[]; cursor: string | null; filter: FeedFilter; caught_up: boolean }
 export interface Craft { id: number; department: string; craft_name: string }
 export interface Skill { id: string; skill_name: string; category: 'technical' | 'software' | 'specialty' | 'general' }
 export interface Equipment {
@@ -284,6 +319,52 @@ class ApiClient {
   }
   async withdrawVerification() {
     return this.request<{ deleted: number }>('/verification', { method: 'DELETE' });
+  }
+  // Feed and posts
+  async getFeed(filter: FeedFilter, cursor?: string | null, limit = 20) {
+    const params: Record<string, string> = { filter, limit: String(limit) };
+    if (cursor) params.cursor = cursor;
+    return this.request<FeedPage>('/feed', { params });
+  }
+  async hideFeedItem(type: 'post' | 'person' | 'call', id: string) {
+    return this.request<{ hidden: boolean }>('/feed/hide', { method: 'POST', body: { type, id } });
+  }
+  async createPost(input: { body: string; interestIds: number[]; linkUrl?: string; images?: File[] }) {
+    if (!this.baseUrl) throw new Error(MISSING_API_URL);
+    const form = new FormData();
+    form.append('body', input.body);
+    form.append('interest_ids', input.interestIds.join(','));
+    if (input.linkUrl) form.append('link_url', input.linkUrl);
+    (input.images ?? []).forEach((f) => form.append('images', f));
+    const token = this.getToken();
+    const res = await fetch(`${this.baseUrl}/api/v1/posts`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+    const data = await res.json();
+    if (!res.ok) throw new ApiError(res.status, data.error?.message || 'Could not post', data.error?.code);
+    return data.data as Post;
+  }
+  async deletePost(id: string) {
+    return this.request<{ removed: boolean }>(`/posts/${id}`, { method: 'DELETE' });
+  }
+  async reactToPost(id: string) {
+    return this.request<{ reacted: boolean; reaction_count: number }>(`/posts/${id}/react`, { method: 'POST' });
+  }
+  async unreactToPost(id: string) {
+    return this.request<{ reacted: boolean; reaction_count: number }>(`/posts/${id}/react`, { method: 'DELETE' });
+  }
+  async reportPost(id: string, reason: string) {
+    return this.request<{ reported: boolean }>(`/posts/${id}/report`, { method: 'POST', body: { reason } });
+  }
+  async getPostComments(id: string, page = 1) {
+    return this.request<Paginated<PostComment>>(`/posts/${id}/comments`, { params: { page: String(page), limit: '50' } });
+  }
+  async addPostComment(id: string, body: string) {
+    return this.request<PostComment>(`/posts/${id}/comments`, { method: 'POST', body: { body } });
+  }
+  async deletePostComment(postId: string, commentId: string) {
+    return this.request<{ removed: boolean }>(`/posts/${postId}/comments/${commentId}`, { method: 'DELETE' });
+  }
+  async reportPostComment(postId: string, commentId: string, reason: string) {
+    return this.request<{ reported: boolean }>(`/posts/${postId}/comments/${commentId}/report`, { method: 'POST', body: { reason } });
   }
   // Profile links
   async getMyLinks() {

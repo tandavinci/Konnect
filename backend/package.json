@@ -14,7 +14,8 @@
     "seed:prod": "node dist/database/seed.js",
     "test": "vitest run",
     "test:ci": "vitest run --reporter=verbose",
-    "smoke": "ts-node scripts/smoke.ts"
+    "smoke": "ts-node scripts/smoke.ts",
+    "seed-load": "ts-node scripts/seed-load.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1186.0",

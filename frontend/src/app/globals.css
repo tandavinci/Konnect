@@ -816,3 +816,28 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   margin-bottom: 16px;
   font-size: 14px;
 }
+
+/* Feed */
+.feed-item {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+  outline: none;
+}
+.feed-item:focus-visible,
+.feed-item[data-selected='true'] {
+  box-shadow: -3px 0 0 0 var(--navy);
+  padding-left: 12px;
+}
+.feed-reason { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; letter-spacing: 0.02em; }
+.feed-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+.feed-body { line-height: 1.6; margin: 8px 0; white-space: pre-wrap; max-width: 68ch; overflow-wrap: anywhere; }
+.feed-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.feed-actions button { padding: 4px 10px; font-size: 13px; }
+.post-media { display: grid; gap: 4px; grid-template-columns: repeat(2, 1fr); max-width: 520px; margin: 8px 0; }
+.post-media img { width: 100%; height: 160px; object-fit: cover; border: 1px solid var(--border); background: var(--surface-2); }
+.post-media.single { grid-template-columns: 1fr; }
+.post-media.single img { height: auto; max-height: 360px; }
+.comment-list { list-style: none; display: grid; gap: 10px; margin: 12px 0; padding-left: 12px; border-left: 1px solid var(--border-strong); }
+.feed-filters { margin-bottom: 16px; overflow-x: auto; }
+.thumb-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.thumb-row img { width: 64px; height: 64px; object-fit: cover; border: 1px solid var(--border); }
