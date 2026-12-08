@@ -15,7 +15,7 @@ export async function resetAll(): Promise<void> {
   const tables = await query(
     `SELECT tablename FROM pg_tables
      WHERE schemaname = 'public'
-       AND tablename NOT IN ('_migrations', 'crafts_taxonomy', 'spatial_ref_sys')`
+       AND tablename NOT IN ('_migrations', 'crafts_taxonomy', 'interests', 'spatial_ref_sys')`
   );
   const list = tables.rows.map((r: { tablename: string }) => `"${r.tablename}"`).join(', ');
   await query(`TRUNCATE ${list} RESTART IDENTITY CASCADE`);

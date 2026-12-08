@@ -251,6 +251,45 @@ async function seed() {
     }
     console.log(`  Created ${raveCount} new raves`);
 
+    // Intent and interests: own craft, secondary craft and two genre/topic picks per user. Idempotent.
+    const intents: Record<string, 'crew' | 'recruiter' | 'both'> = {
+      'director@demo.com': 'recruiter', 'studio@demo.com': 'recruiter', 'ad@demo.com': 'both',
+      'newcomer@demo.com': 'crew', 'actor@demo.com': 'crew',
+    };
+    const extraInterests: Record<string, string[]> = {
+      'director@demo.com': ['genre-drama', 'genre-short-film'],
+      'dop@demo.com': ['topic-lighting', 'genre-ad-film'],
+      'studio@demo.com': ['topic-budgeting', 'genre-web-series'],
+      'editor@demo.com': ['genre-documentary', 'topic-showreels'],
+      'actor@demo.com': ['genre-indie', 'topic-casting'],
+      'gaffer@demo.com': ['topic-lighting', 'topic-gear'],
+      'sound@demo.com': ['topic-sound-design', 'genre-documentary'],
+      'colorist@demo.com': ['topic-colour-and-grade', 'genre-web-series'],
+      'grip@demo.com': ['topic-gear', 'genre-ad-film'],
+      'costume@demo.com': ['genre-drama', 'topic-regional-cinema'],
+      'composer@demo.com': ['topic-sound-design', 'genre-music-video'],
+      'makeup@demo.com': ['genre-fashion', 'topic-behind-the-scenes'],
+      'ad@demo.com': ['topic-budgeting', 'genre-drama'],
+      'newcomer@demo.com': ['topic-student-films', 'topic-showreels'],
+    };
+    for (const u of users) {
+      const userId = uid(u.email);
+      await client.query(
+        `INSERT INTO user_settings (user_id, intent, interests_completed_at) VALUES ($1, $2, NOW())
+         ON CONFLICT (user_id) DO UPDATE SET intent = EXCLUDED.intent,
+           interests_completed_at = COALESCE(user_settings.interests_completed_at, NOW())`,
+        [userId, intents[u.email] ?? 'both']
+      );
+      const crafts = [craft(u.craft), ...(u.secondaryCraft ? [craft(u.secondaryCraft)] : [])];
+      await client.query(
+        `INSERT INTO user_interests (user_id, interest_id, weight, source)
+         SELECT $1, i.id, 1.0, 'onboarding' FROM interests i
+         WHERE i.craft_id = ANY($2::int[]) OR i.slug = ANY($3::text[])
+         ON CONFLICT (user_id, interest_id) DO NOTHING`,
+        [userId, crafts, extraInterests[u.email] ?? []]
+      );
+    }
+    console.log(`  Set intent and interests for ${users.length} users`);
     // Replace seeded crew calls, teams, and notifications
     const seedUserIds = users.map((u) => uid(u.email));
     await client.query('DELETE FROM project_teams WHERE owner_id = ANY($1::uuid[])', [seedUserIds]);

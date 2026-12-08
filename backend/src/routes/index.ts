@@ -11,6 +11,7 @@ import notificationRoutes from './notification.routes';
 import crewCallRoutes from './crewcall.routes';
 import teamRoutes from './team.routes';
 import settingsRoutes from './settings.routes';
+import interestsRoutes from './interests.routes';
 
 const router = Router();
 
@@ -26,5 +27,6 @@ router.use('/notifications', notificationRoutes);
 router.use('/crew-calls', crewCallRoutes);
 router.use('/teams', teamRoutes);
 router.use('/settings', settingsRoutes);
+router.use('/interests', interestsRoutes);
 
 export default router;
