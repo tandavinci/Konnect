@@ -10,7 +10,7 @@ import { useAuth, needsInterestPicker } from '../../src/context/AuthContext';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
-import { Button, Segmented } from '../../src/components/form';
+import { Button, Segmented, Toggle } from '../../src/components/form';
 import { PostCard } from '../../src/components/feed/PostCard';
 import { CrewCallCard, PersonCard, SponsoredCard } from '../../src/components/feed/Cards';
 import { flush, setTrackingConsent, track, updateVisiblePosts } from '../../src/lib/activity';
@@ -48,6 +48,8 @@ export default function FeedScreen() {
   const [error, setError] = useState<string | null>(null);
   const [moreError, setMoreError] = useState<string | null>(null);
   const [showNudge, setShowNudge] = useState(false);
+  const [demo, setDemo] = useState(false);
+  const [boost, setBoost] = useState(false);
 
   // Discover moves behind a search icon on the Feed header. The tab swap itself lands in a later step.
   useLayoutEffect(() => {
@@ -70,7 +72,7 @@ export default function FeedScreen() {
     setError(null);
     setMoreError(null);
     try {
-      const page = await api.getFeed(next);
+      const page = await api.getFeed(next, null, 20, boost);
       setItems(page.items);
       setCursor(page.cursor);
       setCaughtUp(page.caught_up);
@@ -80,9 +82,10 @@ export default function FeedScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [boost]);
 
   useEffect(() => { load(filter); }, [filter, load]);
+  useEffect(() => { api.isDemoMode().then(setDemo); }, []);
   // Tracking stays off unless Settings > Activity turned it on; read live each time the feed opens.
   useEffect(() => {
     api.getSettings().then((s: { tracking_consent: boolean }) => setTrackingConsent(s.tracking_consent)).catch(() => setTrackingConsent(false));
@@ -99,7 +102,7 @@ export default function FeedScreen() {
     setLoadingMore(true);
     setMoreError(null);
     try {
-      const page = await api.getFeed(filter, cursor);
+      const page = await api.getFeed(filter, cursor, 20, boost);
       setItems((prev) => {
         const have = new Set(prev.map((i) => `${i.type}:${i.id}`));
         return [...prev, ...page.items.filter((i) => !have.has(`${i.type}:${i.id}`))];
@@ -111,7 +114,7 @@ export default function FeedScreen() {
     } finally {
       setLoadingMore(false);
     }
-  }, [cursor, filter, loadingMore]);
+  }, [cursor, filter, loadingMore, boost]);
 
   async function hide(item: FeedItem) {
     if (item.type === 'ad') return;
@@ -147,6 +150,7 @@ export default function FeedScreen() {
       <View style={styles.bar}>
         <Segmented options={FILTERS} value={filter} onChange={setFilter} />
         <Button title="New post" onPress={() => router.push('/compose-post')} />
+        {demo ? <Toggle label="Preview: paid boost (not available in this version)" value={boost} onChange={setBoost} /> : null}
       </View>
     </View>
   );

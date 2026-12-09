@@ -500,7 +500,7 @@ router.get('/profiles/:userId', (req: Request, res: Response) => {
     home_city: user.home_city, home_state: user.home_state, verified: isVerified(user.id),
     follower_count: followCounts(null, user.id).follower_count, following_count: followCounts(null, user.id).following_count,
     links: demoLinks.get(user.id) ?? [],
-    media: demoMediaFor(user.id),
+    media: demoMediaFor(user.id, `${req.protocol}://${req.get('host')}`),
   } });
 });
 
@@ -710,24 +710,24 @@ interface DemoTeamMessage { id: string; team_id: string; sender_id: string; mess
 
 const demoTeams: DemoTeam[] = [
   {
-    id: 'team-1111', name: 'Sunrise Road: crew',
+    id: '5ea11111-1111-4111-8111-111111111111', name: 'Sunrise Road: crew',
     description: 'Core crew for Sunrise Road, a Mumbai feature shooting 1 September to 15 October.',
     owner_id: demoUsers[2].id, crew_call_id: null, status: 'active',
     project_start: '2026-09-01', project_end: '2026-10-15', location: 'Mumbai', created_at: new Date('2026-08-01T10:00:00').toISOString(),
   },
 ];
 const demoTeamMembers: DemoMember[] = [
-  { id: 'tmem-1', team_id: 'team-1111', user_id: demoUsers[2].id, role: 'Producer / Owner', status: 'active', joined_at: new Date('2026-08-01T10:00:00').toISOString() },
-  { id: 'tmem-2', team_id: 'team-1111', user_id: demoUsers[1].id, role: 'Cinematographer', status: 'active', joined_at: new Date('2026-08-01T10:01:00').toISOString() },
-  { id: 'tmem-3', team_id: 'team-1111', user_id: demoUsers[0].id, role: 'Director', status: 'active', joined_at: new Date('2026-08-01T10:02:00').toISOString() },
-  { id: 'tmem-4', team_id: 'team-1111', user_id: demoUsers[3].id, role: 'Editor', status: 'active', joined_at: new Date('2026-08-01T10:03:00').toISOString() },
+  { id: 'tmem-1', team_id: '5ea11111-1111-4111-8111-111111111111', user_id: demoUsers[2].id, role: 'Producer / Owner', status: 'active', joined_at: new Date('2026-08-01T10:00:00').toISOString() },
+  { id: 'tmem-2', team_id: '5ea11111-1111-4111-8111-111111111111', user_id: demoUsers[1].id, role: 'Cinematographer', status: 'active', joined_at: new Date('2026-08-01T10:01:00').toISOString() },
+  { id: 'tmem-3', team_id: '5ea11111-1111-4111-8111-111111111111', user_id: demoUsers[0].id, role: 'Director', status: 'active', joined_at: new Date('2026-08-01T10:02:00').toISOString() },
+  { id: 'tmem-4', team_id: '5ea11111-1111-4111-8111-111111111111', user_id: demoUsers[3].id, role: 'Editor', status: 'active', joined_at: new Date('2026-08-01T10:03:00').toISOString() },
 ];
 const demoTeamMessages: DemoTeamMessage[] = [
-  { id: 'tm-1', team_id: 'team-1111', sender_id: demoUsers[2].id, message_text: 'Lantern Reel Films started the team.', message_type: 'system', created_at: new Date('2026-08-01T10:00:00').toISOString() },
-  { id: 'tm-2', team_id: 'team-1111', sender_id: demoUsers[2].id, message_text: 'Call sheet for the first week goes out Friday. Please confirm your dates by Thursday.', message_type: 'text', created_at: new Date('2026-08-01T10:05:00').toISOString() },
-  { id: 'tm-3', team_id: 'team-1111', sender_id: demoUsers[1].id, message_text: 'Thanks. Is there a location recce before the shoot starts?', message_type: 'text', created_at: new Date('2026-08-01T11:30:00').toISOString() },
-  { id: 'tm-4', team_id: 'team-1111', sender_id: demoUsers[0].id, message_text: 'Yes, this Saturday. I\'ll drop the location pins here tonight.', message_type: 'text', created_at: new Date('2026-08-02T09:00:00').toISOString() },
-  { id: 'tm-5', team_id: 'team-1111', sender_id: demoUsers[2].id, message_text: 'Recce tomorrow, 7am at the Film City gate.', message_type: 'text', created_at: new Date('2026-08-05T18:00:00').toISOString() },
+  { id: 'tm-1', team_id: '5ea11111-1111-4111-8111-111111111111', sender_id: demoUsers[2].id, message_text: 'Lantern Reel Films started the team.', message_type: 'system', created_at: new Date('2026-08-01T10:00:00').toISOString() },
+  { id: 'tm-2', team_id: '5ea11111-1111-4111-8111-111111111111', sender_id: demoUsers[2].id, message_text: 'Call sheet for the first week goes out Friday. Please confirm your dates by Thursday.', message_type: 'text', created_at: new Date('2026-08-01T10:05:00').toISOString() },
+  { id: 'tm-3', team_id: '5ea11111-1111-4111-8111-111111111111', sender_id: demoUsers[1].id, message_text: 'Thanks. Is there a location recce before the shoot starts?', message_type: 'text', created_at: new Date('2026-08-01T11:30:00').toISOString() },
+  { id: 'tm-4', team_id: '5ea11111-1111-4111-8111-111111111111', sender_id: demoUsers[0].id, message_text: 'Yes, this Saturday. I\'ll drop the location pins here tonight.', message_type: 'text', created_at: new Date('2026-08-02T09:00:00').toISOString() },
+  { id: 'tm-5', team_id: '5ea11111-1111-4111-8111-111111111111', sender_id: demoUsers[2].id, message_text: 'Recce tomorrow, 7am at the Film City gate.', message_type: 'text', created_at: new Date('2026-08-05T18:00:00').toISOString() },
 ];
 
 function notify(userId: string, type: string, title: string, body: string, data: Record<string, unknown>) {
@@ -1205,7 +1205,7 @@ router.delete('/teams/:teamId/members/:userId', (req: Request, res: Response) =>
 });
 
 import { mountSocialRoutes } from './social';
-import { demoMediaFor, mountMediaRoutes } from './media';
+import { demoMediaFor, mountMediaRoutes, seedDemoMedia } from './media';
 import { channelsFor, generalChannelId, mountMakeRoutes } from './make';
 mountMediaRoutes(router, { requireUser });
 mountMakeRoutes(router, {
@@ -1230,5 +1230,59 @@ mountSocialRoutes(router, {
   craftName: (craftId) => craftById(craftId)?.craft_name ?? null,
   consent: (userId) => settingsFor(userId).tracking_consent === true,
 });
+
+// ===== SHOWCASE SEED =====
+// What a fresh `npm run demo` shows. Director and DOP stay untouched (the parity test and the first-login picker
+// use them), and actor@demo.com is left without interests so its first login shows the picker too.
+// Verification: studio, editor, sound = verified; colorist = pending; designer = rejected; gaffer, vfx = none.
+(function seedShowcase() {
+  const byEmail = (e: string) => demoUsers.find((u) => u.email === e)!;
+  const slug = (s: string) => demoInterests.find((i) => i.slug === s)!.id;
+  const at = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+  const verified = [byEmail('studio@demo.com'), byEmail('editor@demo.com'), byEmail('sound@demo.com')];
+  verified.forEach((u, i) => demoVerifications.set(u.id, { status: 'verified', verified_at: at(20 + i), reason_code: null }));
+  demoVerifications.set(byEmail('colorist@demo.com').id, { status: 'pending', verified_at: null, reason_code: null });
+  demoVerifications.set(byEmail('designer@demo.com').id, { status: 'rejected', verified_at: null, reason_code: 'stub_rejected' });
+
+  const picks: Record<string, string[]> = {
+    'studio@demo.com': ['topic-budgeting', 'genre-ad-film', 'genre-web-series'],
+    'editor@demo.com': ['topic-colour-and-grade', 'genre-documentary', 'topic-showreels'],
+    'sound@demo.com': ['topic-sound-design', 'genre-short-film', 'genre-indie'],
+    'colorist@demo.com': ['topic-colour-and-grade', 'genre-drama', 'topic-festivals'],
+    'gaffer@demo.com': ['topic-lighting', 'genre-music-video', 'genre-ad-film'],
+    'designer@demo.com': ['genre-drama', 'topic-regional-cinema', 'genre-horror'],
+    'vfx@demo.com': ['genre-thriller', 'topic-behind-the-scenes', 'genre-animation'],
+  };
+  const themes: Record<string, string> = { 'studio@demo.com': 'dark', 'editor@demo.com': 'light', 'sound@demo.com': 'dark' };
+  for (const [email, tags] of Object.entries(picks)) {
+    const u = byEmail(email);
+    const craft = demoCrafts.find((c) => c.craft_name === u.primary_craft);
+    demoUserInterests.set(u.id, [...(craft ? [craft.id] : []), ...tags.map(slug)]);
+    const s = settingsFor(u.id);
+    s.interests_completed_at = at(30);
+    if (themes[email]) s.theme = themes[email];
+    s.intent = email === 'studio@demo.com' ? 'hire' : 'both';
+  }
+
+  // Follows (the Following tab for editor@demo.com and sound@demo.com).
+  const follow = (who: string, whom: string[]) => demoFollows.set(byEmail(who).id, new Set(whom.map((e) => byEmail(e).id)));
+  follow('editor@demo.com', ['dop@demo.com', 'studio@demo.com', 'sound@demo.com']);
+  follow('sound@demo.com', ['editor@demo.com', 'studio@demo.com', 'gaffer@demo.com']);
+  follow('studio@demo.com', ['dop@demo.com', 'sound@demo.com']);
+
+  // Links on three profiles.
+  const link = (email: string, items: [string, string][]) => demoLinks.set(byEmail(email).id, items.map(([label, url], position) => {
+    const c = classifyLink(url)!;
+    return { id: randomUUID(), label, url: c.url, platform: c.platform, position };
+  }));
+  link('dop@demo.com', [['IMDb', 'https://www.imdb.com/name/sample-priya-nair/'], ['Showreel', 'https://www.youtube.com/@priyanair-dop'], ['Instagram', 'https://www.instagram.com/priyanair.dop']]);
+  link('sound@demo.com', [['Sound reel', 'https://vimeo.com/kavyareddysound'], ['Instagram', 'https://www.instagram.com/kavya.sound']]);
+  link('studio@demo.com', [['Company site', 'https://example.com/lantern-reel-films'], ['YouTube', 'https://www.youtube.com/@lanternreelfilms']]);
+
+  // Profile media: full sets for three people, partial for two, so both the filled and the empty slot states show.
+  for (const email of ['dop@demo.com', 'sound@demo.com', 'studio@demo.com']) seedDemoMedia(byEmail(email).id, byEmail(email).full_name);
+  seedDemoMedia(byEmail('editor@demo.com').id, byEmail('editor@demo.com').full_name, 2, false);
+  seedDemoMedia(byEmail('gaffer@demo.com').id, byEmail('gaffer@demo.com').full_name, 3, false);
+})();
 
 export default router;

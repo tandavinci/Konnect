@@ -150,6 +150,11 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   await keep('media_delete', send('delete', '/profile-media/1', dir));
   await keep('err_media_delete_empty', send('delete', '/profile-media/1', dir));
   await keep('profile_get', send('get', `/profiles/${loginD.data.user.id}`));
+  // Another person's profile as the showcase shows it: links, a still and verification fields
+  await keep('links_put_other', send('put', '/profiles/me/links', dop, { links: [{ label: 'YouTube', url: 'https://www.youtube.com/@priyanair' }] }));
+  await keep('media_still_put_other', send('post', '/profile-media/stills/2', dop, undefined, PNG));
+  await keep('profile_get_other', send('get', `/profiles/${dopId}`));
+  await keep('feed_boost_flag', send('get', '/feed?limit=10&preview_boost=1', dir));
 
   const job = await keep('job_create', send('post', '/jobs', dir, {
     title: 'Editor for a two-week short', description: 'Footage is shot and synced. Rough cut in a week.',

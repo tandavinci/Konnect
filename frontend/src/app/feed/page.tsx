@@ -50,6 +50,8 @@ function Feed() {
   const [moreError, setMoreError] = useState('');
   const [composing, setComposing] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [demo, setDemo] = useState(false);
+  const [boost, setBoost] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const observed = useRef(new Map<Element, () => void>());
   const selected = useRef(-1);
@@ -61,7 +63,7 @@ function Feed() {
     setError('');
     setMoreError('');
     try {
-      const page = await api.getFeed(next);
+      const page = await api.getFeed(next, null, 20, boost);
       if (mine !== requestId.current) return;
       setItems(page.items);
       setCursor(page.cursor);
@@ -73,9 +75,10 @@ function Feed() {
     } finally {
       if (mine === requestId.current) setLoading(false);
     }
-  }, []);
+  }, [boost]);
 
   useEffect(() => { load(filter); }, [filter, load]);
+  useEffect(() => { api.isDemoMode().then(setDemo); }, []);
   // Tracking stays off unless Settings > Activity turned it on. Read live, so a change there applies here.
   useEffect(() => {
     api.getSettings().then((s) => { setTrackingConsent(s.tracking_consent); setConsent(s.tracking_consent); }).catch(() => setTrackingConsent(false));
@@ -96,7 +99,7 @@ function Feed() {
     setLoadingMore(true);
     setMoreError('');
     try {
-      const page = await api.getFeed(filter, cursor);
+      const page = await api.getFeed(filter, cursor, 20, boost);
       setItems((prev) => {
         const have = new Set(prev.map((i) => `${i.type}:${i.id}`));
         return [...prev, ...page.items.filter((i) => !have.has(`${i.type}:${i.id}`))];
@@ -108,7 +111,7 @@ function Feed() {
     } finally {
       setLoadingMore(false);
     }
-  }, [cursor, filter, loadingMore]);
+  }, [cursor, filter, loadingMore, boost]);
 
   // Load the next page when the end of the list scrolls into view.
   useEffect(() => {
@@ -188,6 +191,13 @@ function Feed() {
           <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>{f.label}</button>
         ))}
       </div>
+
+      {demo && (
+        <label className="muted" style={{ display: 'flex', gap: '8px', alignItems: 'center', margin: '12px 0', fontSize: '14px' }}>
+          <input type="checkbox" checked={boost} onChange={(e) => setBoost(e.target.checked)} />
+          <span>Preview: paid boost (not available in this version)</span>
+        </label>
+      )}
 
       {loading ? (
         <SkeletonRows count={5} label="Loading feed" />

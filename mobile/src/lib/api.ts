@@ -396,10 +396,20 @@ class ApiClient {
     return this.request<{ deleted: number }>('/verification', { method: 'DELETE' });
   }
 
-  async getFeed(filter: FeedFilter, cursor?: string | null, limit = 20) {
+  async getFeed(filter: FeedFilter, cursor?: string | null, limit = 20, previewBoost = false) {
     const params: Record<string, string> = { filter, limit: String(limit) };
     if (cursor) params.cursor = cursor;
+    // Only the demo server reads this flag; the real API ignores it.
+    if (previewBoost) params.preview_boost = '1';
     return this.request<FeedPage>('/feed', { params });
+  }
+  private demoMode: Promise<boolean> | null = null;
+  /** True when the API runs with DEMO_MODE=true (npm run demo). Read once from /health. */
+  isDemoMode(): Promise<boolean> {
+    if (!this.demoMode) {
+      this.demoMode = fetch(`${this.baseUrl}/health`).then((r) => r.json()).then((h) => h?.demo_mode === true).catch(() => false);
+    }
+    return this.demoMode;
   }
 
   // Profile media: slots 1-3 photos, slot 4 video

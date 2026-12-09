@@ -26,11 +26,19 @@ export interface SocialContext {
 }
 
 // Sample house ads, same fields as AdCard in feed/ads.ts. Names are invented.
-const demoAd = {
-  id: '00000000-0000-4000-8000-0000000000a1', advertiser_name: 'Sample Lens Rentals', headline: 'Cine primes, weekly rates',
-  body: 'Full-frame primes and a camera package for short shoots. Sample ad.', media_url: null as string | null,
-  cta_label: 'See the kit list', cta_url: 'https://example.com/sample-lens-rentals', label: 'Sponsored' as const,
-};
+const mkAd = (n: number, advertiser_name: string, headline: string, body: string, cta_label: string, slug: string) => ({
+  id: `00000000-0000-4000-8000-0000000000a${n}`, advertiser_name, headline, body, media_url: null as string | null,
+  cta_label, cta_url: `https://example.com/${slug}`, label: 'Sponsored' as const,
+});
+const demoAds = [
+  mkAd(1, 'Sample Lens Rentals', 'Cine primes, weekly rates', 'Full-frame primes and a camera package for short shoots. Sample ad.', 'See the kit list', 'sample-lens-rentals'),
+  mkAd(2, 'Sample Sound Stage Bengaluru', 'Stage hire by the half day', 'A 2,000 sq ft stage with green screen and a quiet room. Sample ad.', 'Check dates', 'sample-sound-stage'),
+  mkAd(3, 'Sample Shoot Insurance', 'Cover for gear and cast', 'Short-term equipment and liability cover for indie shoots. Sample ad.', 'Get a quote', 'sample-shoot-insurance'),
+];
+// Ad slots in the For you tab: after 5 items, then 8 items between ads, three at most (same rules as the real feed).
+const AD_SLOTS = [5, 14, 23];
+// Demo-only preview of the disabled paid boost (real constant: feed/weights.ts PAID_BOOST_ENABLED = false).
+export const DEMO_BOOST_MULTIPLIER = 1.10;
 const demoEvents = new Map<string, number>(); // userId -> stored action count
 
 interface DemoPost { id: string; author_id: string; kind: string; body: string; link_url: string | null; interest_ids: number[]; status: string; created_at: string }
@@ -44,9 +52,29 @@ const posts: DemoPost[] = [
   { id: randomUUID(), author_id: demoUsers[0].id, kind: 'link', body: 'First cut of our Marathi drama is up. Notes welcome.', link_url: 'https://vimeo.com/123456', interest_ids: [tag('genre-drama'), tag('topic-festivals')], status: 'active', created_at: hoursAgo(9) },
   { id: randomUUID(), author_id: demoUsers[2].id, kind: 'text', body: 'Budget template for a three-day ad shoot, free to use.', link_url: null, interest_ids: [tag('topic-budgeting'), tag('genre-ad-film')], status: 'active', created_at: hoursAgo(30) },
   { id: randomUUID(), author_id: demoUsers[3 % demoUsers.length].id, kind: 'text', body: 'Grading a documentary in Resolve: three things that saved us a day.', link_url: null, interest_ids: [tag('topic-colour-and-grade'), tag('genre-documentary')], status: 'active', created_at: hoursAgo(52) },
+  { id: randomUUID(), author_id: demoUsers[5].id, kind: 'text', body: 'Recorded the Bengaluru metro at 5am for a short. Room tone first, always.', link_url: null, interest_ids: [tag('topic-sound-design'), tag('genre-short-film')], status: 'active', created_at: hoursAgo(5) },
+  { id: randomUUID(), author_id: demoUsers[7].id, kind: 'text', body: 'Two tungstens through a bedsheet beat a 2 lakh soft light on a tight set. Fight me.', link_url: null, interest_ids: [tag('topic-lighting'), tag('topic-gear'), tag('genre-music-video')], status: 'active', created_at: hoursAgo(11) },
+  { id: randomUUID(), author_id: demoUsers[6].id, kind: 'link', body: 'HDR grade breakdown of a festival short, with the node tree.', link_url: 'https://vimeo.com/654321', interest_ids: [tag('topic-colour-and-grade'), tag('topic-festivals')], status: 'active', created_at: hoursAgo(14) },
+  { id: randomUUID(), author_id: demoUsers[9].id, kind: 'text', body: 'Clean-up pass on a wire-heavy stunt: before and after on the reel this weekend.', link_url: null, interest_ids: [tag('genre-thriller'), tag('topic-behind-the-scenes')], status: 'active', created_at: hoursAgo(20) },
+  { id: randomUUID(), author_id: demoUsers[8].id, kind: 'text', body: 'Built a 1970s Chennai tea shop in two days for under 40,000 rupees. Set photos soon.', link_url: null, interest_ids: [tag('topic-regional-cinema'), tag('genre-drama')], status: 'active', created_at: hoursAgo(26) },
+  { id: randomUUID(), author_id: demoUsers[4].id, kind: 'text', body: 'Casting call workshop in Delhi next month. Bring a one-minute monologue in any language.', link_url: null, interest_ids: [tag('topic-casting'), tag('craft-actor')], status: 'active', created_at: hoursAgo(33) },
+  { id: randomUUID(), author_id: demoUsers[2].id, kind: 'text', body: 'We are cutting our web series pitch deck to 10 slides. What do you actually read?', link_url: null, interest_ids: [tag('genre-web-series'), tag('topic-budgeting')], status: 'active', created_at: hoursAgo(40) },
+  { id: randomUUID(), author_id: demoUsers[1].id, kind: 'text', body: 'Handheld on a 24 mm all day teaches you where your elbows are.', link_url: null, interest_ids: [tag('topic-showreels'), tag('craft-cinematographer')], status: 'active', created_at: hoursAgo(60) },
 ];
-const comments: DemoComment[] = [];
-const reactions = new Map<string, Set<string>>();
+const comments: DemoComment[] = [
+  { id: randomUUID(), post_id: posts[0].id, author_id: demoUsers[3].id, body: 'What was the key-to-fill ratio on the bounce?', status: 'active', created_at: hoursAgo(2) },
+  { id: randomUUID(), post_id: posts[0].id, author_id: demoUsers[5].id, body: 'Quiet SkyPanels. Thank you. The mics loved it.', status: 'active', created_at: hoursAgo(1) },
+  { id: randomUUID(), post_id: posts[1].id, author_id: demoUsers[2].id, body: 'Watched the first act. The kitchen scene works. Send the sound notes to Kavya.', status: 'active', created_at: hoursAgo(6) },
+  { id: randomUUID(), post_id: posts[4].id, author_id: demoUsers[3].id, body: 'Same on our last doc. Room tone saved a whole reel.', status: 'active', created_at: hoursAgo(3) },
+  { id: randomUUID(), post_id: posts[5].id, author_id: demoUsers[2].id, body: 'We hired a gaffer from a post like this last year. Worth doing.', status: 'active', created_at: hoursAgo(8) },
+];
+const reactions = new Map<string, Set<string>>([
+  [posts[0].id, new Set([demoUsers[3].id, demoUsers[5].id, demoUsers[2].id])],
+  [posts[1].id, new Set([demoUsers[2].id, demoUsers[1].id])],
+  [posts[4].id, new Set([demoUsers[3].id, demoUsers[1].id, demoUsers[7].id, demoUsers[2].id])],
+  [posts[5].id, new Set([demoUsers[2].id, demoUsers[5].id])],
+  [posts[7].id, new Set([demoUsers[3].id])],
+]);
 const hidden = new Map<string, Set<string>>(); // userId -> "type:id"
 const reports: { id: string; target_type: string; target_id: string; reporter_id: string; reason: string }[] = [];
 
@@ -186,19 +214,30 @@ export function mountSocialRoutes(router: Router, ctx: SocialContext) {
 
     let ps = posts.filter((p) => p.status === 'active' && p.author_id !== user.id && !hid.has(`post:${p.id}`));
     if (q.filter === 'following') ps = ps.filter((p) => ctx.isFollowing(user.id, p.author_id));
+    // Demo only: ?preview_boost=1 ranks with the disabled paid multiplier so the effect can be seen. The real API never reads it.
+    const preview = new URL(req.originalUrl, 'http://demo.local').searchParams.get('preview_boost') === '1';
+    const boosted = (p: DemoPost) => preview && (author(p.author_id)?.account_tier ?? 0) > 0;
+    const score = (p: DemoPost) => {
+      const ageH = (Date.now() - new Date(p.created_at).getTime()) / 3_600_000;
+      const base = p.interest_ids.filter((i) => mine.has(i)).length * 0.5 + Math.exp(-ageH / 36) * 0.3 + Math.min(reactions.get(p.id)?.size ?? 0, 5) * 0.04;
+      return boosted(p) ? base * DEMO_BOOST_MULTIPLIER : base;
+    };
     if (q.filter === 'rising') ps = ps.filter((p) => (reactions.get(p.id)?.size ?? 0) > 0).sort((a, b) => (reactions.get(b.id)!.size) - (reactions.get(a.id)!.size));
+    else if (preview) ps = [...ps].sort((a, b) => score(b) - score(a));
     else ps = [...ps].sort((a, b) => b.interest_ids.filter((i) => mine.has(i)).length - a.interest_ids.filter((i) => mine.has(i)).length || b.created_at.localeCompare(a.created_at));
 
     const postItems = ps.map((p) => {
       const l = label(p.interest_ids);
       const following = ctx.isFollowing(user.id, p.author_id);
-      return { type: 'post' as const, id: p.id, reason: l ? { code: 'interest', text: `Matches your interest: ${l}` } : following ? { code: 'following', text: 'You follow them' } : { code: 'new', text: 'New today' }, data: postView(p, user.id) };
+      const base = l ? { code: 'interest', text: `Matches your interest: ${l}` } : following ? { code: 'following', text: 'You follow them' } : { code: 'new', text: 'New today' };
+      const reason = boosted(p) ? { ...base, text: `${base.text} (Preview: boosted)` } : base;
+      return { type: 'post' as const, id: p.id, reason, data: postView(p, user.id) };
     });
     let items: any[] = postItems;
     if (q.filter === 'for_you' || q.filter === 'nearby') {
       const callItems = ctx.calls().filter((c) => c.status === 'OPEN' && c.poster_id !== user.id && !hid.has(`call:${c.id}`))
         .map((c) => ({ type: 'call' as const, id: c.id, reason: { code: 'hiring_in_craft', text: 'Hiring in your craft' }, data: callCard(c) }));
-      const peopleItems = demoUsers.filter((u) => u.id !== user.id && !hid.has(`person:${u.id}`)).slice(0, 3)
+      const peopleItems = demoUsers.filter((u) => u.id !== user.id && !hid.has(`person:${u.id}`)).slice(0, 9)
         .map((u) => ({ type: 'person' as const, id: u.id, reason: { code: 'talent_match', text: 'Matches the crafts you hire for' }, data: personCard(u.id) }));
       items = [];
       const lanes = [postItems, callItems, peopleItems];
@@ -207,8 +246,10 @@ export function mountSocialRoutes(router: Router, ctx: SocialContext) {
       }
     }
     // One sample house ad after the first 5 items, For you tab only.
-    if (q.filter === 'for_you' && items.length > 5) {
-      items = [...items.slice(0, 5), { type: 'ad' as const, id: demoAd.id, reason: { code: 'sponsored', text: 'Sponsored' }, data: demoAd }, ...items.slice(5)];
+    if (q.filter === 'for_you') {
+      demoAds.forEach((ad, k) => {
+        if (items.length > AD_SLOTS[k]) items.splice(AD_SLOTS[k], 0, { type: 'ad' as const, id: ad.id, reason: { code: 'sponsored', text: 'Sponsored' }, data: ad });
+      });
     }
     const offset = q.cursor ? Number(Buffer.from(q.cursor, 'base64url').toString()) || 0 : 0;
     const page = items.slice(offset, offset + q.limit);

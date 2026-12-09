@@ -29,6 +29,8 @@ const reads = new Map<string, string>(); // `${channelId}:${userId}` -> iso
 const seeded = new Set<string>();
 
 const nowIso = () => new Date().toISOString();
+/** A date n days from today as YYYY-MM-DD, so the seeded schedule is never in the past. */
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const time = (t?: string | null) => (t ? (t.length === 5 ? `${t}:00` : t) : null);
 
 export function channelsFor(teamId: string): Channel[] {
@@ -65,8 +67,8 @@ export function mountMakeRoutes(router: Router, ctx: MakeCtx) {
     if (seeded.has(s.id)) return;
     seeded.add(s.id);
     channelsFor(s.id);
-    const d1: Day = { id: randomUUID(), team_id: s.id, shoot_date: '2026-09-01', title: 'Day 1: Film City, interiors', call_time: '06:30:00', wrap_time: '19:00:00', location_name: 'Film City, Stage 3', address: 'Goregaon East, Mumbai', notes: 'Unit lunch at 13:00.', status: 'planned', created_by: s.ownerId, created_at: nowIso(), updated_at: nowIso() };
-    const d2: Day = { ...d1, id: randomUUID(), shoot_date: '2026-09-02', title: 'Day 2: Marine Drive, dawn', call_time: '04:30:00', wrap_time: '12:00:00', location_name: 'Marine Drive', address: 'Mumbai', notes: null };
+    const d1: Day = { id: randomUUID(), team_id: s.id, shoot_date: inDays(6), title: 'Day 1: Film City, interiors', call_time: '06:30:00', wrap_time: '19:00:00', location_name: 'Film City, Stage 3', address: 'Goregaon East, Mumbai', notes: 'Unit lunch at 13:00.', status: 'planned', created_by: s.ownerId, created_at: nowIso(), updated_at: nowIso() };
+    const d2: Day = { ...d1, id: randomUUID(), shoot_date: inDays(7), title: 'Day 2: Marine Drive, dawn', call_time: '04:30:00', wrap_time: '12:00:00', location_name: 'Marine Drive', address: 'Mumbai', notes: null };
     days.push(d1, d2);
     sheets.push({
       id: randomUUID(), shoot_day_id: d1.id, team_id: s.id, general_call_time: '06:30:00', hospital_name: 'Kokilaben Hospital', hospital_address: 'Andheri West, Mumbai',
@@ -80,11 +82,11 @@ export function mountMakeRoutes(router: Router, ctx: MakeCtx) {
       position: tasks.length + 1, created_by: s.ownerId, created_at: nowIso(), updated_at: nowIso(), assignee_name: assignee ? ctx.userName(assignee) : null,
     });
     t('Lock the Film City permit', 'done', s.ownerId, 'high');
-    t('Confirm lens kit with the rental house', 'doing', s.memberIds[0] || null, 'high', '2026-08-28');
+    t('Confirm lens kit with the rental house', 'doing', s.memberIds[0] || null, 'high', inDays(3));
     t('Share location pins for the recce', 'todo', s.memberIds[1] || null);
-    t('Cast the neighbour role', 'blocked', s.ownerId, 'normal', '2026-08-30');
+    t('Cast the neighbour role', 'blocked', s.ownerId, 'normal', inDays(5));
     calls.push({
-      id: randomUUID(), team_id: s.id, title: 'Pre-pro check-in', starts_at: '2026-08-27T11:30:00.000Z', duration_min: 30,
+      id: randomUUID(), team_id: s.id, title: 'Pre-pro check-in', starts_at: `${inDays(2)}T11:30:00.000Z`, duration_min: 30,
       join_url: 'https://meet.google.com/abc-defg-hij', provider: 'google_meet', notes: 'Locations, call times and the lens list.',
       status: 'scheduled', ics_uid: `${randomUUID()}@konnect`, sequence: 0, created_by: s.ownerId, created_at: nowIso(), updated_at: nowIso(),
     });
