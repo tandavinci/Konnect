@@ -121,10 +121,10 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="discover"
+        name="make"
         options={{
-          title: 'Discover',
-          tabBarIcon: ({ color, size }) => <Ionicons name="compass-outline" size={size} color={color} />,
+          title: 'Make',
+          tabBarIcon: ({ color, size }) => <Ionicons name="film-outline" size={size} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -141,6 +141,8 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => <Ionicons name="person-outline" size={size} color={color} />,
         }}
       />
+      {/* Discover moved behind the search icon on the Feed header. The route stays, the tab is hidden. */}
+      <Tabs.Screen name="discover" options={{ href: null, title: 'Discover' }} />
     </Tabs>
   );
 }

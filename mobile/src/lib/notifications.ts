@@ -98,6 +98,13 @@ export function routeForNotification(data: any): string | null {
     case 'TEAM_FORMED':
     case 'TEAM_MEMBER_ADDED':
       return teamId ? `/teams/${teamId}` : '/teams';
+    case 'MAKE_TASK_ASSIGNED':
+    case 'MAKE_SHOOT_DAY_CHANGED':
+    case 'MAKE_CALL_SHEET_PUBLISHED':
+    case 'MAKE_FILE_SHARED':
+    case 'MAKE_CALL_SCHEDULED':
+    case 'MAKE_MENTION':
+      return teamId ? `/make/${teamId}` : '/(tabs)/make';
     case 'NEW_FOLLOWER':
       return d.follower_id ? `/user/${d.follower_id}` : '/notifications';
     case 'POST_COMMENT_RECEIVED':

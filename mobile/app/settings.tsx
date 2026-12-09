@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
-import { api, UserSettings } from '../src/lib/api';
+import * as WebBrowser from 'expo-web-browser';
+import { api, CalendarStatus, UserSettings } from '../src/lib/api';
 import { setTrackingConsent } from '../src/lib/activity';
 import { Fonts, FontSize, Spacing } from '../src/constants/theme';
 import { makeStyles } from '../src/constants/makeStyles';
@@ -18,6 +19,8 @@ export default function SettingsScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<'reset' | 'delete' | null>(null);
+  const [calendar, setCalendar] = useState<CalendarStatus | null>(null);
+  const [calendarError, setCalendarError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -30,6 +33,32 @@ export default function SettingsScreen() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  const loadCalendar = useCallback(async () => {
+    setCalendarError(null);
+    try { setCalendar(await api.calendarStatus()); } catch (err) { setCalendarError(errorText(err)); }
+  }, []);
+  useEffect(() => { loadCalendar(); }, [loadCalendar]);
+
+  // Opens Google's consent page in the system browser. Device behaviour is NOT VERIFIED.
+  async function connectCalendar() {
+    setBusy(true);
+    setCalendarError(null);
+    try {
+      const { url } = await api.calendarConnect();
+      await WebBrowser.openAuthSessionAsync(url);
+      await loadCalendar();
+    } catch (err) {
+      setCalendarError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function disconnectCalendar() {
+    setBusy(true);
+    setCalendarError(null);
+    try { await api.calendarDisconnect(); await loadCalendar(); } catch (err) { setCalendarError(errorText(err)); } finally { setBusy(false); }
+  }
 
   async function toggle(on: boolean) {
     setBusy(true);
@@ -103,7 +132,27 @@ export default function SettingsScreen() {
             </View>
           </View>
         ) : null}
-        {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
+        <SectionTitle>CALENDAR</SectionTitle>
+        <View style={styles.row}>
+          <Text style={styles.help}>Connect Google Calendar and team calls you are on are added to your own calendar. Konnect only writes events for calls, it does not read your other events and does not invite anyone by email. You can always download a .ics file instead.</Text>
+          {calendarError ? (
+            <View style={{ gap: Spacing.sm }}>
+              <Text style={styles.error}>{calendarError}</Text>
+              <Button title="Retry" kind="plain" onPress={loadCalendar} />
+            </View>
+          ) : !calendar ? (
+            <SkeletonRows count={1} />
+          ) : calendar.connected ? (
+            <View style={{ gap: Spacing.sm }}>
+              <Text style={styles.title}>Connected{calendar.google_email ? ` as ${calendar.google_email}` : ''}</Text>
+              <Button title="Disconnect Google Calendar" kind="plain" onPress={disconnectCalendar} disabled={busy} />
+            </View>
+          ) : calendar.configured ? (
+            <Button title="Connect Google Calendar" onPress={connectCalendar} busy={busy} />
+          ) : (
+            <Text style={styles.help}>Google Calendar is not set up on this server yet. Calls still have an Add to Google Calendar link and a .ics download.</Text>
+          )}
+        </View>        {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
         {message ? <Text style={styles.help}>{message}</Text> : null}
       </ScrollView>
     </View>
