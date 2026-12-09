@@ -193,6 +193,47 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   await keep('team_message_post', send('post', `/teams/${team.data.id}/messages`, dop, { message_text: 'Call time is 7am.' }));
   await keep('team_messages', send('get', `/teams/${team.data.id}/messages`, dop));
 
+  // Make: channels, tasks, schedule, call sheets, calls, .ics
+  const tid: string = team.data.id;
+  const dirId: string = loginD.data.user.id;
+  const chans = await keep('make_channels', send('get', `/make/teams/${tid}/channels`, dop));
+  const announcements = chans.data.find((c: any) => c.kind === 'announcements').id;
+  await keep('make_channel_create', send('post', `/make/teams/${tid}/channels`, dir, { name: 'Wardrobe' }));
+  await keep('err_make_channel_member', send('post', `/make/teams/${tid}/channels`, dop, { name: 'Props' }));
+  await keep('make_message_post', send('post', `/make/teams/${tid}/messages`, dop, { message_text: 'Lens list is up.', channel_id: chans.data[0].id }));
+  await keep('make_messages', send('get', `/make/teams/${tid}/messages?channel_id=${chans.data[0].id}`, dop));
+  await keep('err_make_announcements', send('post', `/make/teams/${tid}/messages`, dop, { message_text: 'hi', channel_id: announcements }));
+  await keep('make_channel_read', send('post', `/make/teams/${tid}/channels/${chans.data[0].id}/read`, dop));
+  const task = await keep('make_task_create', send('post', `/make/teams/${tid}/tasks`, dop, { title: 'Book the lens kit', assignee_id: dirId, priority: 'high', due_date: day(3) }));
+  await keep('make_tasks', send('get', `/make/teams/${tid}/tasks?status=todo`, dop));
+  await keep('make_task_update', send('patch', `/make/teams/${tid}/tasks/${task.data.id}`, dir, { status: 'doing' }));
+  await keep('err_make_task_validation', send('post', `/make/teams/${tid}/tasks`, dop, { title: '' }));
+  await keep('make_task_delete', send('delete', `/make/teams/${tid}/tasks/${task.data.id}`, dop));
+  await keep('err_make_day_member', send('post', `/make/teams/${tid}/shoot-days`, dop, { shoot_date: day(5), title: 'Day 1' }));
+  const shootDay = await keep('make_day_create', send('post', `/make/teams/${tid}/shoot-days`, dir, { shoot_date: day(5), title: 'Day 1: Rooftop', call_time: '06:30', location_name: 'Dadar' }));
+  await keep('make_day_update', send('patch', `/make/teams/${tid}/shoot-days/${shootDay.data.id}`, dir, { call_time: '07:00' }));
+  await keep('make_days', send('get', `/make/teams/${tid}/shoot-days`, dop));
+  const sheet = await keep('make_sheet_save', send('put', `/make/teams/${tid}/shoot-days/${shootDay.data.id}/call-sheet`, dir, {
+    general_call_time: '06:30', hospital_name: 'Lilavati', scenes: [{ scene_no: '1', set: 'Roof' }], entries: [{ user_id: dopId, display_name: 'Priya Nair', role: 'DoP', call_time: '06:00' }],
+  }));
+  await keep('make_sheet_draft_for_member', send('get', `/make/teams/${tid}/shoot-days/${shootDay.data.id}/call-sheet`, dop));
+  await keep('err_make_sheet_publish_member', send('post', `/make/teams/${tid}/call-sheets/${sheet.data.id}/publish`, dop));
+  await keep('make_sheet_publish', send('post', `/make/teams/${tid}/call-sheets/${sheet.data.id}/publish`, dir));
+  await keep('make_sheet_republish', send('post', `/make/teams/${tid}/call-sheets/${sheet.data.id}/publish`, dir));
+  await keep('make_sheets', send('get', `/make/teams/${tid}/call-sheets`, dop));
+  await keep('make_sheet_get', send('get', `/make/teams/${tid}/call-sheets/${sheet.data.id}`, dop));
+  const startsAt = new Date(Date.now() + 86_400_000).toISOString();
+  const callRes = await keep('make_call_create', send('post', `/make/teams/${tid}/calls`, dop, { title: 'Recce call', starts_at: startsAt, duration_min: 45, join_url: 'https://meet.google.com/abc-defg-hij' }));
+  await keep('err_make_call_http', send('post', `/make/teams/${tid}/calls`, dop, { title: 'Bad', starts_at: startsAt, duration_min: 45, join_url: 'http://zoom.us/j/1' }));
+  await keep('make_calls', send('get', `/make/teams/${tid}/calls?upcoming=true`, dir));
+  await keep('make_call_update', send('patch', `/make/teams/${tid}/calls/${callRes.data.id}`, dop, { duration_min: 60 }));
+  await keep('make_call_ics', send('get', `/make/teams/${tid}/calls/${callRes.data.id}/ics`, dir));
+  await keep('make_call_ics_link', send('post', `/make/teams/${tid}/calls/${callRes.data.id}/ics-link`, dir));
+  await keep('make_call_cancel', send('delete', `/make/teams/${tid}/calls/${callRes.data.id}`, dir));
+  await keep('make_files', send('get', `/make/teams/${tid}/files`, dop));
+  await keep('make_calendar_status', send('get', '/calendar/status', dop));
+  await keep('err_make_calendar_connect', send('post', '/calendar/google/connect', dop, {}));
+  await keep('err_make_not_member', send('get', `/make/teams/${tid}/tasks`, await world.zeroRavesToken()));
   await world.notificationsReady(dop);
   await keep('notifications', send('get', '/notifications', dop));
   await keep('unread_count', send('get', '/notifications/unread-count', dop));

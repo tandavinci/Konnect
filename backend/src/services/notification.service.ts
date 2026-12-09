@@ -23,7 +23,13 @@ export type NotificationType =
   | 'TEAM_FORMED'            // you are on a newly formed team
   | 'TEAM_MEMBER_ADDED'      // you were added to an existing team
   | 'NEW_FOLLOWER'           // a verified member followed you
-  | 'POST_COMMENT_RECEIVED'; // someone commented on your post
+  | 'POST_COMMENT_RECEIVED'  // someone commented on your post
+  | 'MAKE_TASK_ASSIGNED'     // a Make task was assigned to you
+  | 'MAKE_SHOOT_DAY_CHANGED'  // a shoot day on your team changed
+  | 'MAKE_CALL_SHEET_PUBLISHED' // a call sheet was published or republished
+  | 'MAKE_FILE_SHARED'       // someone shared a file with the team
+  | 'MAKE_CALL_SCHEDULED'    // a team call was scheduled, moved or cancelled
+  | 'MAKE_MENTION';          // someone @mentioned you in a channel
 
 // Types that also go out as an Expo push so closed apps get the alert.
 const PUSH_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
@@ -35,6 +41,12 @@ const PUSH_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
   'TEAM_MEMBER_ADDED',
   'NEW_FOLLOWER',
   'POST_COMMENT_RECEIVED',
+  'MAKE_TASK_ASSIGNED',
+  'MAKE_SHOOT_DAY_CHANGED',
+  'MAKE_CALL_SHEET_PUBLISHED',
+  'MAKE_FILE_SHARED',
+  'MAKE_CALL_SCHEDULED',
+  'MAKE_MENTION',
 ]);
 
 interface CreateNotificationParams {

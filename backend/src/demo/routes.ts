@@ -706,7 +706,7 @@ interface DemoTeam {
   status: string; project_start: string | null; project_end: string | null; location: string | null; created_at: string;
 }
 interface DemoMember { id: string; team_id: string; user_id: string; role: string; status: string; joined_at: string }
-interface DemoTeamMessage { id: string; team_id: string; sender_id: string; message_text: string; message_type: string; created_at: string }
+interface DemoTeamMessage { id: string; team_id: string; sender_id: string; message_text: string; message_type: string; created_at: string; channel_id?: string }
 
 const demoTeams: DemoTeam[] = [
   {
@@ -1052,15 +1052,15 @@ function teamMemberRows(teamId: string) {
 }
 
 function messageRow(m: DemoTeamMessage) {
-  return { ...m, sender_name: demoUsers.find((u) => u.id === m.sender_id)?.full_name ?? null };
+  return { ...m, channel_id: m.channel_id || generalChannelId(m.team_id), sender_name: demoUsers.find((u) => u.id === m.sender_id)?.full_name ?? null };
 }
 
 function isActiveMember(teamId: string, userId: string) {
   return demoTeamMembers.some((m) => m.team_id === teamId && m.user_id === userId && m.status === 'active');
 }
 
-function addTeamMessage(teamId: string, senderId: string, text: string, type: string) {
-  const msg: DemoTeamMessage = { id: randomUUID(), team_id: teamId, sender_id: senderId, message_text: text, message_type: type, created_at: nowIso() };
+function addTeamMessage(teamId: string, senderId: string, text: string, type: string, channelId?: string) {
+  const msg: DemoTeamMessage = { id: randomUUID(), team_id: teamId, sender_id: senderId, message_text: text, message_type: type, created_at: nowIso(), channel_id: channelId || generalChannelId(teamId) };
   demoTeamMessages.push(msg);
   return msg;
 }
@@ -1151,7 +1151,9 @@ router.get('/teams/:teamId/messages', (req: Request, res: Response) => {
   if (!user) return;
   if (!isActiveMember(req.params.teamId, user.id)) return forbidden(res, 'You\'re not on this team.');
   const limit = Math.min(100, parseInt(String(req.query.limit || '50'), 10) || 50);
-  const rows = demoTeamMessages.filter((m) => m.team_id === req.params.teamId).slice(-limit).map(messageRow);
+  const general = generalChannelId(req.params.teamId);
+  const channelId = String(req.query.channel_id || general);
+  const rows = demoTeamMessages.filter((m) => m.team_id === req.params.teamId && (m.channel_id || general) === channelId).slice(-limit).map(messageRow);
   res.json({ data: rows });
 });
 
@@ -1159,7 +1161,10 @@ router.post('/teams/:teamId/messages', validate(teamMessageSchema, 'body'), (req
   const user = requireUser(req, res);
   if (!user) return;
   if (!isActiveMember(req.params.teamId, user.id)) return forbidden(res, 'You\'re not on this team.');
-  res.status(201).json({ data: messageRow(addTeamMessage(req.params.teamId, user.id, req.body.message_text, 'text')) });
+  const channel = req.body.channel_id ? channelsFor(req.params.teamId).find((c) => c.id === req.body.channel_id) : channelsFor(req.params.teamId)[0];
+  if (!channel) return notFound(res, 'We couldn\'t find that channel.');
+  if (channel.kind === 'announcements' && demoTeams.find((t) => t.id === req.params.teamId)?.owner_id !== user.id) return forbidden(res, 'Only the team owner can post in #announcements.');
+  res.status(201).json({ data: messageRow(addTeamMessage(req.params.teamId, user.id, req.body.message_text, 'text', channel.id)) });
 });
 
 router.post('/teams/:teamId/members', validate(addTeamMemberSchema, 'body'), (req: Request, res: Response) => {
@@ -1201,7 +1206,20 @@ router.delete('/teams/:teamId/members/:userId', (req: Request, res: Response) =>
 
 import { mountSocialRoutes } from './social';
 import { demoMediaFor, mountMediaRoutes } from './media';
+import { channelsFor, generalChannelId, mountMakeRoutes } from './make';
 mountMediaRoutes(router, { requireUser });
+mountMakeRoutes(router, {
+  requireUser,
+  isActiveMember,
+  teamOwner: (teamId) => demoTeams.find((t) => t.id === teamId)?.owner_id,
+  memberIds: (teamId) => demoTeamMembers.filter((m) => m.team_id === teamId && m.status === 'active').map((m) => m.user_id),
+  userName: (userId) => demoUsers.find((u) => u.id === userId)?.full_name ?? null,
+  notify,
+  messages: () => demoTeamMessages,
+  addMessage: addTeamMessage,
+  messageRow,
+  seedTeam: { id: demoTeams[0].id, ownerId: demoTeams[0].owner_id, memberIds: demoTeamMembers.filter((m) => m.team_id === demoTeams[0].id && m.user_id !== demoTeams[0].owner_id).map((m) => m.user_id) },
+});
 mountSocialRoutes(router, {
   requireUser,
   isVerified,

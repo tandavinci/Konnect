@@ -2,7 +2,9 @@ import type { PoolClient } from 'pg';
 import { query, withTransaction } from '../config/database';
 import { AppError } from '../middleware/errorHandler';
 import { PaginationParams } from '../utils/pagination';
+import { requireActiveMember } from '../middleware/teamMember';
 import { notificationService } from './notification.service';
+import { createDefaultChannels, resolveChannel } from './make-channels';
 
 let _getIO: (() => import('socket.io').Server) | null = null;
 function getIO() {
@@ -11,12 +13,8 @@ function getIO() {
 }
 
 export class TeamService {
-  private async requireActiveMember(teamId: string, userId: string) {
-    const membership = await query(
-      `SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2 AND status = 'active'`,
-      [teamId, userId]
-    );
-    if (membership.rows.length === 0) throw new AppError(403, 'You\'re not on this team.', 'FORBIDDEN');
+  private requireActiveMember(teamId: string, userId: string) {
+    return requireActiveMember(teamId, userId);
   }
 
   /**
@@ -105,6 +103,7 @@ export class TeamService {
       `INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)`,
       [team.id, ownerId, 'Producer / Owner']
     );
+    await createDefaultChannels(client, team.id, ownerId);
 
     for (const member of members) {
       await client.query(
@@ -225,22 +224,63 @@ export class TeamService {
   }
 
   /**
-   * Send a message to the team group chat.
+   * Send a message to a team channel (default #general, so older clients keep working).
+   * #announcements is writable by the team owner only.
    */
-  async sendMessage(teamId: string, senderId: string, messageText: string) {
+  async sendMessage(teamId: string, senderId: string, messageText: string, channelId?: string | null) {
     await this.requireActiveMember(teamId, senderId);
-    return this.insertMessage(teamId, senderId, messageText, 'text');
+    const channel = await resolveChannel(teamId, channelId);
+    if (channel.archived_at) throw new AppError(409, 'That channel is archived.', 'CHANNEL_ARCHIVED');
+    if (channel.kind === 'announcements') {
+      const team = await query(`SELECT owner_id FROM project_teams WHERE id = $1`, [teamId]);
+      if (team.rows[0]?.owner_id !== senderId) {
+        throw new AppError(403, 'Only the team owner can post in #announcements.', 'FORBIDDEN');
+      }
+    }
+    const message = await this.insertMessage(teamId, senderId, messageText, 'text', channel.id);
+    this.notifyMentions(teamId, senderId, messageText, channel.name).catch(() => {});
+    return message;
+  }
+
+  /** Tell active members whose full name appears as "@Full Name" in the text. */
+  private async notifyMentions(teamId: string, senderId: string, text: string, channelName: string) {
+    if (!text.includes('@')) return;
+    const lower = text.toLowerCase();
+    const members = await query(
+      `SELECT u.id, u.full_name FROM team_members tm JOIN users u ON u.id = tm.user_id
+       WHERE tm.team_id = $1 AND tm.status = 'active' AND tm.user_id <> $2`,
+      [teamId, senderId]
+    );
+    const sender = await query(`SELECT full_name FROM users WHERE id = $1`, [senderId]);
+    for (const m of members.rows) {
+      if (!lower.includes(`@${String(m.full_name).toLowerCase()}`)) continue;
+      await notificationService.create({
+        userId: m.id,
+        type: 'MAKE_MENTION',
+        title: `${sender.rows[0]?.full_name || 'Someone'} mentioned you in #${channelName}`,
+        body: text.length > 140 ? `${text.slice(0, 137)}...` : text,
+        data: { teamId, team_id: teamId, type: 'MAKE_MENTION' },
+      });
+    }
   }
 
   /**
    * Store and broadcast a message without a membership check. Only for system
-   * messages written by this service (for example "X left the team").
+   * messages written by this service (for example "X left the team") and for
+   * callers that already checked membership.
    */
-  private async insertMessage(teamId: string, senderId: string, messageText: string, messageType: string) {
+  async insertMessage(
+    teamId: string,
+    senderId: string,
+    messageText: string,
+    messageType: string,
+    channelId?: string | null
+  ) {
+    const channel = await resolveChannel(teamId, channelId);
     const result = await query(
-      `INSERT INTO team_messages (team_id, sender_id, message_text, message_type)
-       VALUES ($1, $2, $3, $4) RETURNING *`,
-      [teamId, senderId, messageText, messageType]
+      `INSERT INTO team_messages (team_id, sender_id, message_text, message_type, channel_id)
+       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [teamId, senderId, messageText, messageType, channel.id]
     );
 
     const message = result.rows[0];
@@ -259,18 +299,14 @@ export class TeamService {
   }
 
   /**
-   * Get messages for a team group chat.
+   * Get messages for a team channel (default #general).
    */
-  async getTeamMessages(teamId: string, userId: string, limit: number = 50, before?: string) {
-    // Verify membership
-    const membership = await query(
-      `SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2 AND status = 'active'`,
-      [teamId, userId]
-    );
-    if (membership.rows.length === 0) throw new AppError(403, 'You\'re not on this team.', 'FORBIDDEN');
+  async getTeamMessages(teamId: string, userId: string, limit: number = 50, before?: string, channelId?: string | null) {
+    await this.requireActiveMember(teamId, userId);
+    const channel = await resolveChannel(teamId, channelId);
 
-    let whereClause = 'WHERE tm.team_id = $1';
-    const params: any[] = [teamId];
+    let whereClause = 'WHERE tm.team_id = $1 AND tm.channel_id = $2';
+    const params: any[] = [teamId, channel.id];
 
     if (before) {
       whereClause += ` AND tm.created_at < $${params.length + 1}`;
@@ -290,7 +326,6 @@ export class TeamService {
 
     return result.rows.reverse(); // Chronological order
   }
-
   /**
    * Add a member to an existing team (owner only).
    */

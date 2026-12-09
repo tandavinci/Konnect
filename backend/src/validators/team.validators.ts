@@ -36,11 +36,13 @@ export const createTeamFromCrewCallSchema = z.object({
 
 export const teamMessageSchema = z.object({
   message_text: z.string().trim().min(1, 'Write a message before sending.').max(4000),
+  channel_id: z.string().uuid().optional(),
 });
 
 export const teamMessagesQuerySchema = z.object({
   limit: z.string().regex(/^\d+$/).optional(),
   before: z.string().datetime({ offset: true }).optional(),
+  channel_id: z.string().uuid().optional(),
 });
 
 export const addTeamMemberSchema = z.object({

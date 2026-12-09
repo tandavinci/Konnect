@@ -208,9 +208,9 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
     });
 
     // Send message to team group chat
-    socket.on('team_send_message', async (data: { teamId: string; message: string }) => {
+    socket.on('team_send_message', async (data: { teamId: string; message: string; channelId?: string }) => {
       try {
-        const { teamId, message } = data;
+        const { teamId, message, channelId } = data;
         if (!message || !message.trim()) {
           socket.emit('error', { message: 'Write a message before sending.' });
           return;
@@ -228,14 +228,14 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
 
         // Persist and broadcast (uses teamService.sendMessage which handles broadcast)
         const { teamService } = require('./team.service');
-        await teamService.sendMessage(teamId, user.userId, message.trim());
+        await teamService.sendMessage(teamId, user.userId, message.trim(), channelId);
       } catch {
         socket.emit('error', { message: 'Couldn\'t send. Check your connection and try again.' });
       }
     });
 
     // Team typing indicator
-    socket.on('team_typing', async (data: { teamId: string; isTyping: boolean }) => {
+    socket.on('team_typing', async (data: { teamId: string; isTyping: boolean; channelId?: string }) => {
       try {
         const membership = await query(
           `SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2 AND status = 'active'`,
@@ -247,6 +247,7 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
       }
       socket.to(`team:${data.teamId}`).emit('team_user_typing', {
         userId: user.userId,
+        channelId: data.channelId || null,
         isTyping: data.isTyping,
       });
     });

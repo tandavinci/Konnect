@@ -67,7 +67,7 @@ router.get('/:teamId/messages', authenticate, validate(teamIdParamsSchema, 'para
   try {
     const limit = Math.min(100, parseInt((req.query.limit as string) || '50', 10));
     const before = req.query.before as string | undefined;
-    const messages = await teamService.getTeamMessages(req.params.teamId, req.user!.userId, limit, before);
+    const messages = await teamService.getTeamMessages(req.params.teamId, req.user!.userId, limit, before, req.query.channel_id as string | undefined);
     return success(res, messages);
   } catch (err) { next(err); }
 });
@@ -78,7 +78,7 @@ router.get('/:teamId/messages', authenticate, validate(teamIdParamsSchema, 'para
  */
 router.post('/:teamId/messages', authenticate, validate(teamIdParamsSchema, 'params'), validate(teamMessageSchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const message = await teamService.sendMessage(req.params.teamId, req.user!.userId, req.body.message_text);
+    const message = await teamService.sendMessage(req.params.teamId, req.user!.userId, req.body.message_text, req.body.channel_id);
     return created(res, message);
   } catch (err) { next(err); }
 });

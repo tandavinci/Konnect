@@ -328,7 +328,57 @@ async function main() {
       if (i < 5) throw new Error(`ad at position ${i + 1}`);
       if (it.data.label !== 'Sponsored') throw new Error('ad without the Sponsored label');
     });
-  });  console.log(`\nSmoke test passed (${stepNo} steps).`);
+  });
+
+  await step('make: channels, task, shoot day, call sheet publish, private file, scheduled call and .ics', async () => {
+    const base = `/make/teams/${teamId}`;
+    const channels = await call('GET', `${base}/channels`, applicant.token);
+    expectStatus(channels, 200, 'channels');
+    const general = (channels.body.data as { id: string; kind: string }[]).find((c) => c.kind === 'general');
+    if (!general) throw new Error('no #general channel');
+    expectStatus(await call('POST', `${base}/messages`, applicant.token, { message_text: 'Lens list is up', channel_id: general.id }), 201, 'channel message');
+    const outsider = await register('outsider');
+    expectStatus(await call('GET', `${base}/tasks`, outsider.token), 403, 'non-member tasks');
+    const task = await call('POST', `${base}/tasks`, applicant.token, { title: 'Book the lens kit', assignee_id: poster.id });
+    expectStatus(task, 201, 'create task');
+    expectStatus(await call('PATCH', `${base}/tasks/${task.body.data.id}`, poster.token, { status: 'done' }), 200, 'finish task');
+    const dayRes = await call('POST', `${base}/shoot-days`, poster.token, {
+      shoot_date: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10), title: 'Day 1', call_time: '06:30',
+    });
+    expectStatus(dayRes, 201, 'shoot day');
+    const sheet = await call('PUT', `${base}/shoot-days/${dayRes.body.data.id}/call-sheet`, poster.token, { general_call_time: '06:30', entries: [{ display_name: 'Crew', role: 'DoP' }] });
+    expectStatus(sheet, 200, 'save call sheet');
+    expectStatus(await call('POST', `${base}/call-sheets/${sheet.body.data.id}/publish`, applicant.token), 403, 'member publish');
+    expectStatus(await call('POST', `${base}/call-sheets/${sheet.body.data.id}/publish`, poster.token), 200, 'publish');
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+    const init = await call('POST', `${base}/files/init`, applicant.token, { name: 'lookbook.pdf', mime: 'application/pdf', bytes: pdf.length });
+    expectStatus(init, 201, 'file init');
+    const form = new FormData();
+    for (const [k, v] of Object.entries(init.body.data.upload.fields as Record<string, string>)) form.append(k, v);
+    form.append('file', new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }), 'lookbook.pdf');
+    const put = await fetch(init.body.data.upload.url, { method: 'POST', body: form });
+    if (put.status >= 300) throw new Error(`direct upload: HTTP ${put.status}`);
+    expectStatus(await call('POST', `${base}/files/complete`, applicant.token, { file_id: init.body.data.file_id }), 201, 'file complete');
+    const signed = await call('GET', `${base}/files/${init.body.data.file_id}/url`, poster.token);
+    expectStatus(signed, 200, 'file url');
+    if ((await fetch(signed.body.data.url)).status !== 200) throw new Error('signed file URL did not serve the file');
+    expectStatus(await call('GET', `${base}/files/${init.body.data.file_id}/url`, outsider.token), 403, 'non-member file url');
+    const callRes = await call('POST', `${base}/calls`, poster.token, {
+      title: 'Recce call', starts_at: new Date(Date.now() + 86400000).toISOString(), duration_min: 45, join_url: 'https://meet.google.com/abc-defg-hij',
+    });
+    expectStatus(callRes, 201, 'schedule call');
+    if (callRes.body.data.provider !== 'google_meet') throw new Error(`provider ${callRes.body.data.provider}`);
+    expectStatus(await call('POST', `${base}/calls`, poster.token, { title: 'x', starts_at: new Date().toISOString(), duration_min: 30, join_url: 'http://zoom.us/j/1' }), 400, 'http link refused');
+    const ics = await call('GET', `${base}/calls/${callRes.body.data.id}/ics`, applicant.token);
+    expectStatus(ics, 200, 'ics');
+    if (typeof ics.body !== 'string' || !ics.body.includes('BEGIN:VCALENDAR') || !ics.body.includes('BEGIN:VEVENT')) throw new Error('ics is not a calendar');
+    const link = await call('POST', `${base}/calls/${callRes.body.data.id}/ics-link`, applicant.token);
+    expectStatus(link, 200, 'ics link');
+    const viaLink = await fetch(link.body.data.url);
+    if (viaLink.status !== 200 || !(await viaLink.text()).includes('BEGIN:VCALENDAR')) throw new Error('signed .ics link did not work');
+  });
+
+  console.log(`\nSmoke test passed (${stepNo} steps).`);
 }
 
 main().catch((err) => {
