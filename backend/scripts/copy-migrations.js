@@ -14,3 +14,9 @@ for (const file of fs.readdirSync(src)) {
   }
 }
 console.log(`Copied ${count} migration files to ${dest}`);
+
+// The demo showreel clip, so DEMO_MODE=true also works from dist/.
+const assets = path.join(__dirname, '..', 'src', 'demo', 'assets');
+const assetsDest = path.join(__dirname, '..', 'dist', 'demo', 'assets');
+fs.mkdirSync(assetsDest, { recursive: true });
+for (const file of fs.readdirSync(assets)) fs.copyFileSync(path.join(assets, file), path.join(assetsDest, file));

@@ -2,13 +2,14 @@
 
 ## 1. Current System Reality & State
 * **Status:** Working prototype on a real stack. Real mode is the default and runs on Postgres + PostGIS, Redis and MinIO. Do **not** treat it as production-ready.
-* **Verified:** Migrations 001-017 and `seed.ts` ran on a real database. Backend vitest suite (35 tests), the 17-step smoke script and 9 Playwright specs passed locally. Ctrl+K, Esc and error states were checked in a browser. The Expo web build ran over the LAN against the real API. Demo mode is opt-in (`DEMO_MODE=true`) and a parity test compares it to the real API.
+* **Verified (branch demo1, Phase 2):** Migrations 001-031 and `seed.ts` ran on a real database, twice each (idempotent). Backend vitest suite (27 files, 249 tests, including socket handlers, the 11th-crew-call cap, pitch caps 5/15/unlimited, the disabled paid boost, the moderation script and demo parity/showcase), the 28-step smoke script and 13 Playwright specs in light and dark (88 tests) passed locally. GitHub Actions runs on demo1 (backend with migrate x2, seed, tests, smoke; frontend with check:contrast; mobile with the theme guard; Playwright). Every Expo web screen was rendered in both themes against the demo API. `npm run demo` serves the showcase (see README "Demo walkthrough").
 * **Unverified / Open:**
-  * **Mobile Hardware:** Expo Go on a physical phone is untested. Real push delivery needs an EAS project id and a device.
+  * **Mobile Hardware:** Expo Go on a physical phone is untested, including native photo/video pickers and uploads. Real push delivery needs an EAS project id and a device.
   * **Storage:** Only MinIO was tested, not real AWS S3. Cloudinary is not implemented.
-  * **CI:** The GitHub Actions workflow has not run on GitHub yet.
-  * **Deferred:** Email verification and sock-puppet checks for Raves. Breaking dependency upgrades (Next.js, Expo SDK, socket.io-client, zod 4).
-  * **Not exercised:** Socket handler edge cases, the 11th-crew-call daily cap, pitch comment caps, full `docker compose up` of backend and frontend containers.
+  * **Vendors:** HyperVerge identity adapter not run against a live sandbox (no account). Google Calendar sync not run against Google (no OAuth client); only mocked-Google tests, the .ics download and the template link exist.
+  * **Deferred:** Email verification and sock-puppet checks for Raves. Paid-tier feed boost (constant off; demo has a labelled preview only). Breaking dependency upgrades (Next.js, Expo SDK, zod 4).
+  * **Local flake:** On this Windows machine vitest workers sometimes exit with 0xC0000409; crashed files pass alone and CI on Linux is the reference.
+  * **Not exercised:** Full `docker compose up` of backend and frontend containers; live-location pin on a device.
 
 ---
 

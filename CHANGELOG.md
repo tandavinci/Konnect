@@ -2,6 +2,23 @@
 
 All notable changes to Konnect are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [demo1 / Phase 2]
+Personalised feed, profile media, identity verification, the Make workspace, light and dark themes, and a demo showcase. Migrations 018-031.
+### Added
+- Light and dark themes from `design/tokens.json` (orange `#FE5000` accent, 60-30-10), saved per account; `npm run check:contrast` and a mobile hex guard in CI.
+- First-login interest picker (intent, craft, 3-10 interests, home base, radius) with skip and nudge.
+- Ranked feed with For you, Following, Rising and Nearby; posts with photos, links and tags; reactions; comments for verified users; reports; hide; reason lines; up to 3 labelled Sponsored house ads.
+- Opt-in activity tracking with 90-day retention, reset and delete; learned interest affinity.
+- Identity verification behind a provider interface (stub in test mode; HyperVerge adapter not verified against a live sandbox); follows and comments need a verified identity.
+- Profile links (IMDb, YouTube, Vimeo, Instagram, any https) and profile media: 3 stills and 1 video of up to 60 seconds.
+- Make: channels, tasks, shoot days, call sheets, private team files, scheduled Meet/Zoom calls with .ics and optional per-user Google Calendar sync (not verified against Google). Notification types `MAKE_*`, `NEW_FOLLOWER`, `POST_COMMENT_RECEIVED`.
+- Demo showcase for `npm run demo`: 10 crew across Mumbai, Bengaluru, Chennai, Hyderabad, Delhi, Lisbon and London, every verification state, posts with comments, three Sponsored cards, profile media served by the demo server, a seeded Make team, and a demo-only "Preview: paid boost" toggle. README has a walkthrough.
+- `npm run moderate` operator script for content reports and profile media.
+- Tests for socket handlers (`join_team`, `team_send_message`, `team_typing`), pitch comment caps and the disabled paid boost.
+### Changed
+- Mobile Discover tab is replaced by Make; Discover opens from the search icon on Feed.
+- Team socket messages broadcast through a static `getIO` import (the lazy `require` skipped the broadcast under the test runner).
+
 ## [dec12 update] - 2026-12-12
 
 Moves the app from a demo-only prototype to a real-database app. Postgres, PostGIS, Redis and MinIO now run, and migrations 001-017, the seed, the backend tests, the smoke script and the Playwright specs were run against them.
