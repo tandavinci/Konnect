@@ -1,230 +1,508 @@
 # Konnect
 
-Konnect is a hiring and portfolio network for film crew across all 24 crafts. A director or producer posts a crew call for specific shoot dates. Konnect lists the crew who match on craft, skills, gear, availability dates and distance, and the poster picks applicants and forms a team with a group chat. Crew build a public profile with portfolio links and collect Raves (one per person) from people they have worked with.
+Konnect is a hiring, portfolio and team workspace for film crew across all 24 crafts. A director or producer posts a job or a crew call with shoot dates, location, day rate, skills and gear. Konnect lists the crew who match on craft, skills, gear, free dates and distance. The poster accepts applicants and forms a team. The team then works in Make: channels, a task board, the shoot schedule, call sheets and shared files, plus a call schedule that adds Google Meet or Zoom links to everyone's calendar. Crew keep a profile with three photos, a video of up to 60 seconds and links to IMDb, YouTube, Instagram or any other site. They collect Raves (one per person) from people they worked with. A ranked feed shows posts, people and calls that fit each person's craft and interests. Following and commenting need a verified identity. Free accounts need 5 Raves before they can post jobs or crew calls (the Shield Check). Pro and Studio accounts do not.
 
-Alongside crew calls there is a public job board where crew pitch in comments, gated direct messaging, and a Rave-based Shield Check: free accounts need 5 Raves before they can post jobs.
+Konnect is a working prototype. Read [Known limitations](#known-limitations-and-what-is-not-verified) before you rely on it.
 
-The app runs against a real database by default. A no-database demo mode exists, but you have to turn it on (see [Demo mode](#demo-mode-opt-in)).
+## Contents
 
-## Features
+1. [Quick start in 5 minutes (demo mode, no database)](#1-quick-start-in-5-minutes-demo-mode-no-database)
+2. [Full install (real mode)](#2-full-install-real-mode)
+3. [Running the mobile app](#3-running-the-mobile-app)
+4. [How to use Konnect](#4-how-to-use-konnect)
+5. [Optional integrations](#5-optional-integrations)
+6. [Tests and CI](#6-tests-and-ci)
+7. [Moderation](#7-moderation)
+8. [Privacy](#8-privacy)
+9. [Troubleshooting](#9-troubleshooting)
+10. [Project structure](#10-project-structure)
+11. [API reference](#11-api-reference)
+12. [Known limitations and what is not verified](#known-limitations-and-what-is-not-verified)
 
-- **Real mode by default.** Postgres 16 with PostGIS, Redis and MinIO (S3-compatible storage) run from `docker-compose.yml`. `npm run setup` starts them, runs migrations 001-031 and loads seed data.
-- **Light and dark themes.** Ivory/ink light mode and pitch-black dark mode with orange `#FE5000` as the one accent, from one token file (`design/tokens.json`). The choice (system, light, dark) is saved per account in Settings. `npm run check:contrast` checks every text and control pair against WCAG AA; a Playwright spec keeps orange under 10 percent of the screen.
-- **First-login interests.** New accounts pick what brings them here (find work, hire, both), their craft, 3 to 10 interests (crafts, genres, topics), a home base and a nearby radius. Skipping is allowed and shows a gentle nudge later.
-- **Ranked feed.** For you, Following, Rising and Nearby tabs mix posts, people to hire or work with, and crew calls, ranked by interest and craft overlap, social proximity, distance and freshness, with a one-line reason on each card ("Matches your interest: Lighting"). Posts take text, up to 4 photos, a link and 1 to 5 interest tags. Up to 3 clearly labelled Sponsored house ads per session, never in the first 5 items and never on Following. Paid-tier boosting exists in code but is off.
-- **Activity learning, opt-in.** With Settings > Activity turned on, the app records which posts you see and how long you stay, to tune the feed. Off by default. Reactions, hides and follows are always used because they are actions you take.
-- **Identity verification.** Following and commenting need a verified identity (face plus ID check through a vendor, HyperVerge adapter). Konnect stores only the result. Local and demo runs use a stub labelled "Test mode: no real ID check".
-- **Profile media and links.** Three still photos and one video of up to 60 seconds on every profile (shorter is fine), plus links to IMDb, YouTube, Vimeo, Instagram or any https site. Photos are re-encoded with EXIF and GPS removed; videos are checked with ffprobe before they go public.
-- **Make.** A workspace for each team: channels (#general, #announcements and your own), a task board, the shoot schedule, call sheets the owner publishes, shared files in a private bucket, and scheduled Google Meet or Zoom calls. Konnect does not host calls. Every call has an .ics download and an "Add to Google Calendar" link; optional Google Calendar sync writes it to each connected member's own calendar.
-- **Crew Calls.** Create, edit and cancel a call with craft, dates, location, day rate, required skills and gear. Matching filters by craft, skills, gear, availability dates and radius (PostGIS) and orders by match score. Crew apply in one tap with a rate and a note. The poster reviews applicants and accepts or declines. A daily cap limits how many calls one user can post.
-- **Teams.** The poster forms a team from the accepted applicants of a call. Members get a group chat (REST history plus live Socket.io). Members can be added, removed or can leave.
-- **Onboarding and profile editor.** Craft, home city, optional live location, skills, gear, availability windows and day rate, on web and mobile.
-- **Notifications and push.** Crew call and team events use their own types: `CREW_CALL_INVITE`, `CREW_CALL_APPLICATION`, `CREW_CALL_ACCEPTED`, `CREW_CALL_REJECTED`, `TEAM_FORMED`, `TEAM_MEMBER_ADDED`. The mobile app registers its Expo push token with the backend. The backend sends through the Expo push API and stores each delivery result.
-- **Uploads.** Headshots and portfolio images go to an S3-compatible bucket. File type is checked by content, not by file name.
-- **Fail-closed security.** The server will not start without `JWT_SECRET`, `DATABASE_URL`, `REDIS_URL` and an explicit `CORS_ORIGIN` (`*` is rejected). Rate limits live in Redis and return 503 when Redis is down. Refresh tokens rotate, and reusing an old one revokes the whole token family. The Shield Check reads Raves and tier from the database, not from the token.
-- **Web parity.** Crew calls, applications, teams, onboarding and profile editor on the web dashboard. `Ctrl+K` / `Cmd+K` opens the command menu, `Esc` closes menus, drawers and dialogs, and `g c` / `g t` jump to Crew calls and Teams.
-- **Tests and CI.** vitest + supertest on real Postgres and Redis, a 28-step smoke script against a live API, Playwright specs for the web app in both themes, and a GitHub Actions workflow.
-- **Opt-in demo mode.** `npm run demo` serves in-memory, stateful showcase data without a database. A parity test compares it to the real API. See the [Demo walkthrough](#demo-walkthrough).
+Commands are for Windows PowerShell. Where bash differs, the bash line is shown too. Run commands from the repository root unless a step says otherwise.
 
-## Known limitations / not yet verified
+---
 
-- The app has not run in Expo Go on a physical phone. Only the Expo web build was exercised (both themes). Native photo and video pickers and uploads are untested on a device.
-- Real push delivery is unverified. It needs an EAS project id and a physical device. Only a local stand-in for the Expo push API was used.
-- Uploads were tested against MinIO only, not AWS S3. Cloudinary is not implemented.
-- The HyperVerge identity adapter has not run against a live sandbox (no vendor account yet). Only the stub was used.
-- Google Calendar sync has not run against Google (no OAuth client yet). It is covered by tests with a mocked Google; the .ics download and the "Add to Google Calendar" link work without it.
-- Email verification and checks against fake accounts giving Raves are deferred (they need an email provider and a product rule).
-- Breaking dependency upgrades are pending: Next.js (critical advisories), the Expo SDK, zod 4, uuid. See `npm audit`.
-- Not exercised: live-location pin on a device and a full `docker compose up` of the backend and frontend containers.
-## Tech Stack
+## 1. Quick start in 5 minutes (demo mode, no database)
 
-| Layer | Technology |
-|-------|-----------|
-| Web | Next.js 14 (App Router), React 18, TypeScript |
-| Mobile | Expo SDK 51, expo-router, React Native 0.74 |
-| Backend | Node.js 20, Express, TypeScript, zod |
-| Database | PostgreSQL 16 + PostGIS |
-| Cache and rate limits | Redis 7 |
-| Real-time | Socket.io (path `/ws`) |
-| Auth | JWT access tokens with rotating refresh tokens |
-| Uploads | S3 API (MinIO in local dev, AWS S3 or compatible in production) |
-| Push | Expo Push API, tokens stored per user and device |
-| Tests | vitest + supertest (backend), Playwright (web), `npm run smoke` (live API) |
+Demo mode keeps everything in memory. It needs Node.js only: no Docker, Postgres, Redis or MinIO. State resets when you stop the server. It is never the default and it refuses to run with `NODE_ENV=production`.
 
-## Project Structure
-
-```
-konnect/
-├── backend/        Express API, migrations (src/database), seed, tests (test/), smoke script (scripts/)
-├── frontend/       Next.js web dashboard, Playwright specs (e2e/)
-├── mobile/         Expo app
-├── scripts/        allow-firewall.ps1, write-mobile-env.ps1, init-db.sh
-├── docker-compose.yml   Postgres+PostGIS, Redis, MinIO, and optional backend/frontend containers
-└── .github/workflows/ci.yml
-```
-
-## Prerequisites
-
-- Node.js 20 or newer and npm
-- Docker Desktop (or Docker Engine with the compose plugin), running
-- For a physical phone: Expo Go, and the phone on the same Wi-Fi as this machine
-
-Default ports: API 4000, web 3000, Expo web 8082, Postgres 5434, Redis 6380, MinIO 9100 (console 9101). Postgres, Redis and MinIO use non-default host ports so they do not clash with local installs.
-
-## Run it (real mode)
-
-All commands run from the repository root. PowerShell, bash and zsh all work.
-
-1. Install dependencies.
+1. Install Node.js 20 or newer from https://nodejs.org and Git.
+2. Clone and install.
 
    ```
+   git clone https://github.com/tandavinci/Konnect.git
+   cd Konnect
+   git checkout demo1
    npm install
    npm run install:all
-   npm install --prefix mobile
    ```
 
-2. Create the env files. Nothing is committed with real values and the server refuses to start with a missing secret or a `*` CORS origin.
+3. Create the env files. Demo mode still reads four values at startup, but it never connects to a database, so these placeholders work.
+
+   PowerShell:
 
    ```
-   cp .env.example .env
+   Copy-Item backend\.env.example backend\.env
+   Copy-Item frontend\.env.local.example frontend\.env.local
+   ```
+
+   bash:
+
+   ```
    cp backend/.env.example backend/.env
    cp frontend/.env.local.example frontend/.env.local
    ```
 
-   Fill in the blanks: `POSTGRES_PASSWORD`, `JWT_SECRET`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` in `.env`, and in `backend/.env` the same Postgres password inside `DATABASE_URL`, the same `JWT_SECRET`, and `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` equal to the MinIO user and password. Generate a secret with:
+   Open `backend/.env` and set `JWT_SECRET` to any long random text, and replace `<POSTGRES_PASSWORD>` in `DATABASE_URL` with anything. Leave `REDIS_URL` and `CORS_ORIGIN` as they are.
+
+4. Start the demo API in one terminal.
 
    ```
-   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+   npm run demo
    ```
 
-3. Start Postgres, Redis and MinIO, run all migrations, and load the seed data.
+   It prints `*** DEMO MODE ENABLED ***` and listens on http://localhost:4000.
+
+5. Start the web app in a second terminal.
 
    ```
-   npm run setup
+   npm run dev:frontend
    ```
 
-   `setup` waits for Postgres and Redis to be healthy, creates the upload bucket, runs `npm run migrate` and `npm run seed`. Both are safe to run again.
+6. Open http://localhost:3000 and log in. Every demo account uses the password `demo123456`.
 
-4. Start the API and the web app.
+   | Login | Who | Start here |
+   |-------|-----|-----------|
+   | `editor@demo.com` | Rahul Verma, editor, Hyderabad. Verified, light theme, follows three people | **Open this one first.** Feed |
+   | `director@demo.com` | Arun Sharma, director, Mumbai. Not verified | The interest picker on first login. Follow and Comment ask you to verify |
+   | `studio@demo.com` | Lantern Reel Films, studio, Mumbai. Verified, dark theme | Make > Sunrise Road: crew |
+   | `sound@demo.com` | Kavya Reddy, sound designer, Bengaluru. Verified | A full profile with photos and video |
+   | `colorist@demo.com` | Sofia Marques, colorist, Lisbon | Verification pending |
+   | `designer@demo.com` | Ananya Iyer, production designer, Bengaluru | Verification rejected |
+   | `actor@demo.com`, `dop@demo.com`, `gaffer@demo.com`, `vfx@demo.com` | Meera Kapoor (Delhi), Priya Nair (Chennai), Mumbai, London | `dop` has 3 photos, a video and links |
+
+7. What to click first, as `editor@demo.com`:
+   - **Feed.** Read the grey reason line on each card, for example "Matches your interest: Colour and grade". Press `r` to react, `h` to hide. Three cards marked Sponsored sit at positions 6, 15 and 24.
+   - **Following** and **Rising** tabs.
+   - Open a post's comments. Verified accounts can comment.
+   - Open Priya Nair's profile to see the three photos, the video and the links.
+   - Press `Ctrl+K` and choose "Theme: toggle".
+   - Log out, log in as `studio@demo.com`, open **Make**, then Sunrise Road: crew, to see channels, tasks, schedule, a published call sheet and a scheduled Meet call.
+
+The same demo API serves the phone app and the Expo web build. See [section 3](#3-running-the-mobile-app).
+
+Demo only: above the feed there is "Preview: paid boost (not available in this version)". It re-ranks the feed for Pro and Studio authors. The real API ignores it. Photo uploads in demo mode get a placeholder image and the video upload is simulated. Make files and Google Calendar answer "not available in demo mode".
+
+---
+
+## 2. Full install (real mode)
+
+Real mode runs on Postgres 16 with PostGIS, Redis and MinIO (S3-compatible storage) in Docker. The API, the web app and the mobile app run on your machine.
+
+### 2.1 Prerequisites
+
+| Tool | Version | Used for |
+|------|---------|----------|
+| Node.js | 20 or newer (CI uses 20; 24 also works) | Backend, web, mobile |
+| npm | 10 or newer (ships with Node) | Dependencies and scripts |
+| Docker Desktop | Current release, running. On Linux: Docker Engine with the compose plugin | Postgres, Redis, MinIO |
+| Git | Any recent version | Clone |
+| Expo Go | Latest, on your phone | Optional, for the phone app |
+
+You do not need to install ffmpeg or ffprobe. The backend bundles them (`ffmpeg-static`, `ffprobe-static`) and uses them to check profile videos.
+
+### 2.2 Clone and install
+
+```
+git clone https://github.com/tandavinci/Konnect.git
+cd Konnect
+git checkout demo1
+npm install
+npm run install:all
+npm install --prefix mobile
+```
+
+`npm install` at the root installs `concurrently`, which `npm run dev` uses. `npm run install:all` installs the backend and the web app only. The mobile app needs its own install, which is the third command.
+
+### 2.3 Create the env files
+
+Nothing is committed with real values. The server will not start with a missing secret or with `*` as the CORS origin.
+
+PowerShell:
+
+```
+Copy-Item .env.example .env
+Copy-Item backend\.env.example backend\.env
+Copy-Item frontend\.env.local.example frontend\.env.local
+```
+
+bash:
+
+```
+cp .env.example .env
+cp backend/.env.example backend/.env
+cp frontend/.env.local.example frontend/.env.local
+```
+
+Generate a secret (works in PowerShell and bash):
+
+```
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+**Root `.env`** (read by Docker Compose)
+
+| Variable | Required | Notes |
+|----------|----------|-------|
+| `POSTGRES_PASSWORD` | Yes | Pick one. Must match the password inside `DATABASE_URL` in `backend/.env` |
+| `JWT_SECRET` | Yes | Used by the backend container. Use the same value as in `backend/.env` |
+| `MINIO_ROOT_USER` | Yes | MinIO admin user. Becomes `S3_ACCESS_KEY_ID` in `backend/.env` |
+| `MINIO_ROOT_PASSWORD` | Yes | MinIO admin password. Becomes `S3_SECRET_ACCESS_KEY` in `backend/.env` |
+| `CORS_ORIGIN`, `S3_BUCKET`, `S3_PUBLIC_BASE_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` | No | Only for the app containers in Compose. Commented out in the example |
+
+**`backend/.env`**
+
+| Variable | Required | Dev value or note |
+|----------|----------|-------------------|
+| `DATABASE_URL` | Yes | `postgresql://postgres:<POSTGRES_PASSWORD>@localhost:5434/konnect` |
+| `REDIS_URL` | Yes | `redis://localhost:6380` |
+| `JWT_SECRET` | Yes | Generated secret |
+| `CORS_ORIGIN` | Yes | Comma-separated explicit origins. Default `http://localhost:3000,http://localhost:8082`. `*` is rejected. Add your phone's LAN origin if you use one |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Yes for uploads | Same as `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD` |
+| `S3_ENDPOINT` | Yes for MinIO | `http://localhost:9100`. Leave empty for AWS S3 |
+| `S3_BUCKET`, `S3_PUBLIC_BASE_URL` | Yes for uploads | `konnect-uploads`, `http://localhost:9100/konnect-uploads` |
+| `S3_PRIVATE_BUCKET` | Yes for videos and Make files | `konnect-private`. No public read |
+| `S3_REGION` | No | `us-east-1` |
+| `PORT` | No | `4000` |
+| `NODE_ENV` | No | `development` |
+| `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN` | No | `7d`, `30d` |
+| `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX_REQUESTS` | No | `900000`, `100` |
+| `TRUST_PROXY` | No | Leave empty unless the API is behind a proxy |
+| `DEMO_MODE` | No | `true` only for the no-database demo. `npm run demo` sets it for you |
+| `S3_PRESIGN_ENDPOINT` | No | Host that browsers and phones use for direct video uploads when it differs from `S3_ENDPOINT`, for example your LAN IP |
+| `FFMPEG_PATH`, `FFPROBE_PATH` | No | Override the bundled binaries |
+| `EXPO_PUSH_URL`, `EXPO_ACCESS_TOKEN` | No | Push. Default URL is already set |
+| `IDENTITY_PROVIDER` | No | `stub` (default outside production) or `hyperverge` |
+| `HYPERVERGE_WORKFLOW_LINK`, `HYPERVERGE_WEBHOOK_SECRET`, `HYPERVERGE_SIGNATURE_HEADER` | No | See [section 5](#5-optional-integrations) |
+| `RETENTION_DAYS` | No | `90`. Raw activity events are deleted after this many days |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`, `CALENDAR_TOKEN_ENC_KEY` | No | Google Calendar sync. See [section 5](#5-optional-integrations) |
+
+**`frontend/.env.local`**: `NEXT_PUBLIC_API_URL=http://localhost:4000` and `NEXT_PUBLIC_WS_URL=http://localhost:4000`. The web app has no built-in fallback and shows a setup message if these are missing.
+
+**`mobile/.env`**: see [section 3](#3-running-the-mobile-app).
+
+### 2.4 Ports
+
+| Service | Host port | Why not the default |
+|---------|-----------|---------------------|
+| API (backend) | 4000 | Default |
+| Web (Next.js) | 3000 | Default |
+| Expo web and Metro | 8082 | Metro's default 8081 is often taken. 8082 is also in the default `CORS_ORIGIN` |
+| Postgres | 5434 | Avoids a Postgres you may already run on 5432 |
+| Redis | 6380 | Avoids a Redis on 6379 |
+| MinIO API / console | 9100 / 9101 | Avoids MinIO on 9000 / 9001 |
+
+All of these are configurable. To move a Docker service, edit its `ports:` line in `docker-compose.yml` and update the matching URL in `backend/.env` (`DATABASE_URL`, `REDIS_URL`, `S3_ENDPOINT`, `S3_PUBLIC_BASE_URL`). To move the API, set `PORT` in `backend/.env` and the URLs in `frontend/.env.local` and `mobile/.env`. To move the web app or Expo, pass a port flag and add the new origin to `CORS_ORIGIN`.
+
+### 2.5 Set up the database and storage
+
+Start Docker Desktop and wait until it says it is running, then:
+
+```
+npm run setup
+docker compose up -d minio-init-private
+```
+
+`npm run setup` does this, in order:
+
+1. Starts Postgres (PostGIS) and Redis and waits until both are healthy.
+2. Starts MinIO, creates the public upload bucket and sets anonymous read on it.
+3. Runs `npm run migrate`: migrations 001 to 031.
+4. Runs `npm run seed`: 14 users with profiles, locations, skills, gear and availability, Raves, interests, 4 crew calls, applications, 1 team with 3 members, notifications and sample house ads.
+
+Both the migration and the seed are safe to run again. The second command creates the private bucket (`konnect-private`) that profile videos and Make files use. `npm run setup` does not start that container, so run it once.
+
+### 2.6 Start the apps
+
+```
+npm run dev
+```
+
+This starts the API on http://localhost:4000 (health check at http://localhost:4000/health) and the web app on http://localhost:3000. To run them in separate terminals use `npm run dev:backend` and `npm run dev:frontend`. For production builds see `npm run build` and `npm run start:backend` / `npm run start:frontend`.
+
+### 2.7 Seeded logins
+
+All seeded accounts use the password `demo123456`. The seed is for development only and refuses to run with `NODE_ENV=production`.
+
+| Login | Craft | Tier | Use it to see |
+|-------|-------|------|---------------|
+| `director@demo.com` | Director | Free, 5+ Raves | Free account that passes the Shield Check: can post jobs and crew calls, up to 10 a day |
+| `editor@demo.com` | Editor | Free, 5+ Raves | Member of the seeded team |
+| `gaffer@demo.com`, `sound@demo.com` | Gaffer, Sound mixer | Free, 5+ Raves | Crew to apply to calls |
+| `newcomer@demo.com` | Camera operator | Free, under 5 Raves | **Blocked by the Shield Check.** Posting a job or crew call returns "You need 5 Raves". Has a pending and a rejected application |
+| `actor@`, `grip@`, `costume@`, `composer@`, `makeup@`, `ad@demo.com` | Other crafts | Free, under 5 Raves | Same limits as the newcomer |
+| `dop@demo.com`, `colorist@demo.com` | Cinematographer, Colorist | Pro | Posts without the Raves check and without the daily cap. Pitch limit is unlimited |
+| `studio@demo.com` | Producer | Studio | Owner of the seeded team "Web series finale: finishing crew" |
+
+Verified or not: no seeded account is verified. In real mode every account starts unverified, so Follow and Comment ask you to verify first. Open **Verify identity** (account menu), tick consent and press **Start verification**. In test mode the page says "Test mode: no real ID check", and a **Finish test verification** button verifies you at once. Use **Fail the test check** to see the rejected state.
+
+Interest picker: seeded accounts already have interests, so they skip it. Register a new account to see it.
+
+The demo-mode accounts in [section 1](#1-quick-start-in-5-minutes-demo-mode-no-database) are different people and different states. Do not mix the two tables.
+
+---
+
+## 3. Running the mobile app
+
+The mobile app reads `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_WS_URL` from `mobile/.env`. If they are missing, the app shows a setup message. There are no built-in addresses.
+
+### 3.1 In a browser (Expo web)
+
+This is the tested path.
+
+1. Make sure the API is running (`npm run dev:backend`, or `npm run demo`).
+2. Create `mobile/.env` with the API address. PowerShell:
 
    ```
-   npm run dev
+   Set-Content mobile\.env "EXPO_PUBLIC_API_URL=http://localhost:4000`nEXPO_PUBLIC_WS_URL=http://localhost:4000"
    ```
 
-   API: http://localhost:4000 (health at `/health`). Web: http://localhost:3000.
+   bash:
 
-5. Log in with a seeded account. All share the password `demo123456` (development only).
+   ```
+   printf 'EXPO_PUBLIC_API_URL=http://localhost:4000\nEXPO_PUBLIC_WS_URL=http://localhost:4000\n' > mobile/.env
+   ```
 
-   | Email | Craft | Tier |
-   |-------|-------|------|
-   | director@demo.com | Director | Free |
-   | dop@demo.com | Cinematographer | Pro |
-   | studio@demo.com | Producer | Studio |
-   | editor@, actor@, gaffer@, sound@, grip@, costume@, composer@, makeup@, ad@, newcomer@ (all `demo.com`) | Other crafts | Free |
-   | colorist@demo.com | Colorist | Pro |
+3. Start Expo on port 8082 and press `w`.
 
-The compose file also defines the backend and frontend services for running the apps in containers. The steps above are the tested path.
+   ```
+   cd mobile
+   npx expo start --port 8082
+   ```
 
-## Mobile (Expo)
+   `npm start --prefix mobile` also works but uses Expo's default port 8081, which is not in the default `CORS_ORIGIN`. The browser runs on `http://localhost:8082`, and that origin must be in `CORS_ORIGIN`. It is by default.
 
-The app reads `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_WS_URL` from `mobile/.env`. There is no built-in address, so the app shows a setup message if they are missing.
+### 3.2 On a phone with Expo Go
+
+Not yet verified on a physical phone. Native photo and video pickers and uploads are untested. Expect rough edges and report them.
+
+1. Put the phone and this computer on the same Wi-Fi.
+2. Write `mobile/.env` with this computer's LAN IP. The script picks the adapter that owns the default route.
+
+   ```
+   powershell -File scripts/write-mobile-env.ps1
+   ```
+
+   Options: `-Port 4000` and `-EasProjectId <id>`. It prints the file it wrote, for example `EXPO_PUBLIC_API_URL=http://192.168.1.20:4000`. There is no bash version: write the file by hand with your LAN IP.
+3. Open the firewall once. Run this in a PowerShell window opened with **Run as administrator**:
+
+   ```
+   powershell -ExecutionPolicy Bypass -File scripts/allow-firewall.ps1
+   ```
+
+   It allows inbound TCP 4000 (API), 8081, 8082 and 19000-19006 (Expo).
+4. Add the LAN origin to `CORS_ORIGIN` in `backend/.env`, for example `CORS_ORIGIN=http://localhost:3000,http://localhost:8082,http://192.168.1.20:8082`. Native apps do not send a browser origin, so this matters for the web build opened from the phone's browser. Restart the backend after editing.
+5. If you want to upload profile videos from the phone, set `S3_PRESIGN_ENDPOINT=http://192.168.1.20:9100` in `backend/.env` so the phone can reach MinIO. Restart the backend.
+6. Start Metro bound to the LAN IP.
+
+   PowerShell:
+
+   ```
+   cd mobile
+   $env:REACT_NATIVE_PACKAGER_HOSTNAME = "192.168.1.20"
+   npx expo start --lan --port 8082
+   ```
+
+   bash:
+
+   ```
+   cd mobile
+   REACT_NATIVE_PACKAGER_HOSTNAME=192.168.1.20 npx expo start --lan --port 8082
+   ```
+
+7. Scan the QR code with Expo Go (Android) or the Camera app (iOS). If the QR code does not connect, open Expo Go, choose **Enter URL manually** and type `exp://192.168.1.20:8082`.
+
+Restart Expo after every change to `mobile/.env`. If your Wi-Fi changes, your LAN IP changes: rerun `write-mobile-env.ps1`, update `CORS_ORIGIN` and restart both servers.
+
+Real push notifications need an EAS project id in `EXPO_PUBLIC_EAS_PROJECT_ID` and a physical device. Emulators and Expo web do not receive pushes.
+
+---
+
+## 4. How to use Konnect
+
+The steps below are for the web app. The phone app has the same features in tabs: Feed, Jobs, Make, Messages, Profile. On the phone, Profile holds Verify your identity, Photos, video, skills and gear, Settings and activity, My applications, My teams and the theme toggle. Discover opens from the search icon on Feed.
+
+### 4.1 First login and the interest picker
+
+1. Register at `/auth/register`, or log in.
+2. A new account lands on the picker, five short steps: **What brings you here** (find work, hire, or both), **Your craft**, **Your interests** (pick 3 to 10 from crafts, genres and topics), **Home base**, **Nearby calls** (radius, and optional location permission from your browser).
+3. **Skip for now** is allowed. The feed then shows a nudge to pick interests later. You can change interests under Edit profile.
+
+### 4.2 Set up your profile
+
+Open the account menu, then **Skills, gear, dates** (`/profile/edit`).
+
+1. **Craft, home base and location.** Choose your craft and home city. Live location is optional: you can share it and stop sharing it. It is used only for distance matching.
+2. **Skills.** Add skills by type: Technical, Software, Specialty or General.
+3. **Gear.** Add each item with an optional brand and a type.
+4. **Availability and day rate.** Add date windows (From, To), mark each Available, Tentative or Busy, and optionally enter a day rate. Producers match on these dates.
+5. **Photos and video.** Three photo slots (up to 5 MB each) and one video slot of up to 60 seconds. A shorter video is fine. The page refuses a longer video before it uploads. Photos are re-encoded with EXIF and GPS data removed. The video is checked on the server before it goes public.
+6. **Links.** Up to 8 links, each a label and a full `https://` address: IMDb, YouTube, Vimeo, Instagram or any site.
+7. **Interests.** The same list as the picker.
+
+### 4.3 The feed
+
+Open **Feed** (`g f`).
+
+- **Tabs.** For you, Following, Rising and Nearby. Rising shows posts with reactions in the last week. Nearby needs a home city; sharing live location improves it.
+- **What appears.** Posts, people to hire or work with, and crew calls. Ranking uses interest and craft overlap, who you follow, distance and freshness.
+- **Reasons line.** Every card says why it is there, for example "Matches your interest: Lighting".
+- **Hide.** Use the hide control on a card or press `h`. The feed learns from it, even with activity tracking off.
+- **Sponsored.** At most 3 house ads per session, clearly labelled, never in the first 5 items and never on Following.
+- **Caught up.** At the end you see "You're caught up".
+- **Posting.** Choose **New post** (or `Ctrl+K`, then New post). A post takes text, up to 4 photos, one link and 1 to 5 interest tags.
+- **Reactions.** Press the react control or `r` on the selected post.
+- **Comments.** Open a post's comments. Only verified accounts can comment. Use Report on a post or comment you want moderated.
+
+### 4.4 Verify your identity
+
+Following people and commenting need a verified identity. Open **Verify identity** (`/verify`).
+
+1. Read what happens, tick the consent box and press **Start verification**.
+2. With the stub provider (development), the page is labelled "Test mode: no real ID check". Press **Finish test verification**.
+3. With HyperVerge configured, the check opens in a new tab for an ID and face scan. The page updates when the result arrives.
+4. Konnect keeps only the result. To remove the record, press **Withdraw and delete my record**.
+
+### 4.5 Follow people
+
+Open a profile (from the feed, Discover or search) and press **Follow**. It needs a verified identity. Followed people feed the **Following** tab. You can also give a Rave from a profile: one per person.
+
+### 4.6 Post a job
+
+1. Open **Jobs** and press **Post a job** (or `Ctrl+K`, then Post a job).
+2. **Shield Check:** a Free account needs at least 5 Raves. Free accounts with 5 or more Raves can post up to 10 a day. Pro and Studio accounts post without the check or the cap. The check reads your live Rave count and tier from the database.
+3. Crew open the job and pitch in a comment with text and portfolio links. Pitch caps per day: 5 (Free, under 5 Raves), 15 (Free, 5 or more), unlimited (Pro and Studio).
+4. The poster presses **Message** on a pitch to open a private chat with that person. Chats are under **Messages** (`g m`).
+
+### 4.7 Post a crew call, review applicants, form a team
+
+1. Open **Crew calls** (`g c`) and choose **Post a crew call**. Fill in Title, Craft needed, Details, Skills, Gear, Start, Wrap, City, State, Search radius (km) and Day rate in INR (0 leaves it unlisted). The Shield Check and the 10-a-day cap apply as for jobs.
+2. The call lists matching crew with a match score, based on craft, skills, gear, free dates and radius.
+3. Crew open the call and press apply, then add a day rate and a note. Their applications are under **My applications**.
+4. The poster opens the call, reads the applicants and presses **Accept** or **Decline** on each. Crew get a notification either way.
+5. Once at least one person is accepted, press **Form team from accepted crew**. This closes the call and creates a team with a group chat. The poster can add, remove or re-add members. Members can leave.
+6. The team appears under **Teams** (`g t`) and in **Make**.
+
+### 4.8 Make: the team workspace
+
+Open **Make** (`g k`), then pick a team. Make is for teams only. Without a team it says "No team to work in yet." Tabs:
+
+- **Channels.** `#general` and `#announcements` exist for every team. Only the owner can post in `#announcements` or create new channels. Type `@Full Name` to mention someone.
+- **Tasks.** A board with To do, Doing, Blocked and Done. Any member can add tasks. Only the owner, the person who made the task and its assignee can change or delete it.
+- **Schedule.** Shoot days. Only the owner adds or changes them.
+- **Call sheets.** The owner writes a call sheet for a shoot day: general call time, scenes, crew call times, nearest hospital, emergency contact, weather and notes. **Members see it only after the owner publishes it.** Save keeps a draft.
+- **Files.** Images and PDFs up to 25 MB, video and audio up to 100 MB, kept in the private bucket. Only team members can open them.
+- **Calls.** Konnect schedules calls and does not host them. Create the meeting in Google Meet or Zoom, then paste its `https://` link, a title, the time and the length. Each call has **Open meeting link**, **Add to Google Calendar** (a pre-filled Google link), **Download .ics** (works with any calendar), and **Cancel call**. If you connected Google Calendar in Settings, the call is also written to your own calendar and shows "On your Google Calendar".
+
+### 4.9 Messages and notifications
+
+- **Messages** (`g m`) lists one-to-one chats started from job pitches. Team chat is inside the team.
+- **Notifications** (bell, or `n`) lists crew call, team, Make, follower and comment events. Mark one or all as read. Crew call and team events have their own types so they never mix with Raves or comments.
+
+### 4.10 Themes
+
+System, Light or Dark. On the web, open `Ctrl+K` and choose **Theme: toggle**, which cycles System, Light, Dark. On the phone, use the theme toggle on Profile. The choice is saved to your account.
+
+### 4.11 Settings: activity tracking
+
+Open **Settings** (`g s`). Under **Activity**:
+
+- **Tracking is off by default.** Turn it on to let the feed learn from what you see and how long you stay. Turn it off and collection stops at once.
+- **Reset recommendations** clears what the feed learned. Your picked interests stay.
+- **Delete my activity data** deletes recorded actions and what was learned from them. Raw actions also expire after 90 days.
+- **Calendar.** Connect or disconnect Google Calendar (only if the server has it set up).
+
+### 4.12 Keyboard shortcuts (web)
+
+Press `?` anywhere to see the list. Plain keys are ignored while you type in a field.
+
+| Keys | Action |
+|------|--------|
+| `Ctrl+K` / `Cmd+K` | Open the command menu (go to pages, post, toggle theme, log out) |
+| `Esc` | Close menus, drawers, dialogs and forms |
+| `g` then `f` `j` `d` `c` `t` `k` `m` `p` `s` | Go to Feed, Jobs, Discover, Crew calls, Teams, Make, Messages, Profile, Settings |
+| `n` | Open or close notifications |
+| `/` | Focus the search box on a page |
+| `?` | Show shortcuts |
+| `j` / `k` | Next or previous item in the feed |
+| `r` | React to the selected post |
+| `h` | Hide the selected item |
+
+---
+
+## 5. Optional integrations
+
+None of these are needed to run Konnect. **None has been verified against the real service.**
+
+| Integration | Env vars | Notes |
+|-------------|----------|-------|
+| **HyperVerge identity check** (not verified) | `IDENTITY_PROVIDER=hyperverge`, `HYPERVERGE_WORKFLOW_LINK`, `HYPERVERGE_WEBHOOK_SECRET`, `HYPERVERGE_SIGNATURE_HEADER` (default `x-hyperverge-signature`) | Create a hosted workflow in your HyperVerge dashboard and put its https link in `HYPERVERGE_WORKFLOW_LINK`. Konnect appends `?transactionId=<id>`. Point the vendor's webhook at `POST /api/v1/verification/webhook/hyperverge`. The server checks an HMAC-SHA256 signature with the shared secret and answers 503 without it. In production `IDENTITY_PROVIDER` is required and the stub refuses to start |
+| **Google Calendar sync** (not verified) | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`, `CALENDAR_TOKEN_ENC_KEY` | In Google Cloud, enable the Calendar API and create a Web application OAuth client. Set the redirect URI to `http://localhost:4000/api/v1/calendar/google/callback` (or your API host) and use the same value in `GOOGLE_OAUTH_REDIRECT_URI`. Request the `calendar.events` scope. It is a sensitive scope, so until Google verifies the app only listed **test users** can connect: add yours on the OAuth consent screen. Generate the key with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Without the key, connect answers 503. Without any of these, Settings says Calendar is not set up. The .ics download and the Add to Google Calendar link still work |
+| **AWS S3** instead of MinIO (not verified) | `S3_ENDPOINT` (empty), `S3_REGION`, `S3_BUCKET`, `S3_PRIVATE_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_BASE_URL` | Create two buckets. The public one needs a policy that allows anonymous read. The private one must not. `S3_PUBLIC_BASE_URL` is the public URL of the first bucket. Allow browser PUT uploads (CORS) on both buckets for video and file uploads. Cloudinary is not implemented |
+| **Expo push** (not verified) | `EXPO_PUBLIC_EAS_PROJECT_ID` in `mobile/.env`, optional `EXPO_ACCESS_TOKEN` in `backend/.env` | Create an EAS project (`npx eas init` in `mobile/`), put its id in `mobile/.env` and restart Expo. Test on a physical device. The app posts its Expo push token to the backend on login |
+
+---
+
+## 6. Tests and CI
+
+Backend tests need the Compose Postgres and Redis running and `backend/.env` filled in. They use a separate database (`konnect_test`) and Redis db 1, so your dev data is untouched.
 
 ```
-powershell -File scripts/write-mobile-env.ps1      # writes mobile/.env with this machine's LAN IP
-npm start --prefix mobile                          # Expo dev server; press w for web, or scan the QR in Expo Go
+npm test --prefix backend                  # vitest: Shield Check, matching, auth, rate limits, sockets, feed, media, Make, demo parity
+npm run smoke --prefix backend             # 28 steps against a running API on :4000
+npm run check:contrast --prefix frontend   # WCAG AA for every text and control colour pair in design/tokens.json
+npm run check:theme --prefix mobile        # no static colours or stray hex in mobile code
 ```
 
-`write-mobile-env.ps1` accepts `-Port` and `-EasProjectId`. Real push tokens need an EAS project id in `EXPO_PUBLIC_EAS_PROJECT_ID`. Emulators and Expo web do not receive pushes.
-
-Windows blocks inbound connections from the phone by default. Once, from an elevated PowerShell:
-
-```
-powershell -ExecutionPolicy Bypass -File scripts/allow-firewall.ps1
-```
-
-It opens TCP 4000 (API), 8081 and 8082 (Expo). Then restart Expo after any change to `mobile/.env`.
-
-## Tests
-
-Backend tests need the compose Postgres and Redis running and `backend/.env` filled in. They use a separate database (`konnect_test`) and Redis db 1, so dev data is not touched.
-
-```
-npm test --prefix backend            # vitest: Shield Check, matching, auth, rate limits, sockets, feed, media, Make, demo parity
-npm run smoke --prefix backend       # 28 steps against a running API on :4000
-```
-
-Browser tests run against a built web app and the running API:
+Browser tests (Playwright) run against a built web app and a running API. They include `orange-share.spec.ts`, which fails if the orange `#FE5000` covers 10 percent or more of the screen on Feed, Jobs, Crew calls, Profile and Teams, in light and dark.
 
 ```
 npm run build --prefix frontend
-npx playwright install chromium --with-deps    # first time only (frontend/)
+cd frontend
+npx playwright install chromium --with-deps    # first time only
+cd ..
 npm run e2e --prefix frontend
 ```
 
 Type checks and builds:
 
-```
-cd backend;  npx tsc --noEmit; npm run build
-cd frontend; npx tsc --noEmit; npx next build
-cd mobile;   npx tsc --noEmit --skipLibCheck; npx expo install --check
-```
-
-(Use `;` in PowerShell, `&&` or separate lines in bash.)
-
-CI (`.github/workflows/ci.yml`) runs the backend checks with real Postgres, Redis and MinIO services, the frontend and mobile type checks, and the Playwright specs. It generates throwaway secrets for each run, so it needs no repository secrets.
-
-## Demo mode (opt-in)
-
-Demo mode serves in-memory data and needs no Postgres. It is never the default and it is refused when `NODE_ENV=production`.
+PowerShell:
 
 ```
-npm run demo
+cd backend;  npx tsc --noEmit; npm run build; cd ..
+cd frontend; npx tsc --noEmit; npx next build; cd ..
+cd mobile;   npx tsc --noEmit --skipLibCheck; cd ..
 ```
 
-Same API on port 4000. Everything keeps state until the server restarts: posts, comments, reactions, follows, settings, verification, crew calls, teams, Make and notifications. Photo uploads get a placeholder image and the video upload is simulated; Make files and Google Calendar answer "not available in demo mode". `backend/test/demo-parity.test.ts` runs one scripted session against the real API and the demo router and fails if status codes, keys or value types differ, so the web and mobile apps behave the same in both modes. `backend/test/demo-showcase.test.ts` checks the seeded showcase below.
+bash: replace `;` with `&&` or run one line at a time.
 
-### Demo walkthrough
+**Windows note.** On some Windows machines vitest workers exit with code `0xC0000409`. Files that crash pass when run alone, for example `npx vitest run test/feed.test.ts` from `backend/`. **CI on Linux is the reference result.**
 
-Start the demo API, then the web app or Expo in a second terminal (`frontend/.env.local` or `mobile/.env` pointing at `http://localhost:4000`). Every demo login uses the password `demo123456`.
+GitHub Actions (`.github/workflows/ci.yml`) runs on pushes to `demo1` and `dec12`. It has four jobs:
 
-| Account | Who | What it shows |
-|---------|-----|---------------|
-| director@demo.com | Arun Sharma, director, Mumbai | First login: the interest picker. Not verified. |
-| actor@demo.com | Meera Kapoor, actor, Delhi | First login: the interest picker. |
-| editor@demo.com | Rahul Verma, editor, Hyderabad | Verified, light theme, follows three people. Best account for the feed. |
-| studio@demo.com | Lantern Reel Films, studio, Mumbai | Verified, dark theme, owner of the Make team. |
-| sound@demo.com | Kavya Reddy, sound designer, Bengaluru | Verified, dark theme, full profile media. |
-| colorist@demo.com | Sofia Marques, colorist, Lisbon | Verification pending. |
-| designer@demo.com | Ananya Iyer, production designer, Bengaluru | Verification rejected. |
-| dop@demo.com, gaffer@demo.com, vfx@demo.com | Chennai, Mumbai, London | Not verified. Priya Nair (dop) has 3 photos, a video and links. |
+- Backend: type check, build, migrate twice (the second run must skip everything), seed, tests, API start and the smoke script, with real Postgres, Redis and MinIO.
+- Frontend: contrast check, type check, `next build`.
+- Mobile: theme guard, type check.
+- Playwright specs in light and dark.
 
-1. **Interest picker.** Log in as `director@demo.com`. You land on "Step 1 of 5: What brings you here". Pick an intent, craft, 3 or more interests, home base and radius, or press Skip for now.
-2. **Themes.** Switch between System, Light and Dark from the account menu on web (or `Ctrl+K`), or Profile > Theme on mobile. `editor@demo.com` opens in light, `studio@demo.com` in dark.
-3. **Feed.** Log in as `editor@demo.com`. For you mixes posts, crew calls and people, each with a reason line such as "Matches your interest: Colour and grade". Three cards marked Sponsored appear at positions 6, 15 and 24. Open a post's comments; reacting and commenting work (comments need a verified account). Following shows posts from the three people this account follows. Rising sorts by reactions.
-4. **Boost preview (demo only).** Above the feed, "Preview: paid boost (not available in this version)" re-ranks with the 1.10 multiplier for Pro and Studio authors and adds "(Preview: boosted)" to their reason line. The real API ignores the flag and the real setting stays off.
-5. **Profile media and links.** Open Priya Nair (search icon on mobile, Discover on web, or her post in the feed). Three stills, a short showreel with a poster, and IMDb, YouTube and Instagram links. The images and the clip come from the demo server, nothing is loaded from other sites.
-6. **Verification.** On `director@demo.com`, Follow or Comment asks you to verify. The Verify page is labelled "Test mode: no real ID check"; tick consent and the stub verifies at once. Log in as `colorist@demo.com` (pending) and `designer@demo.com` (rejected) to see those states.
-7. **Make.** Log in as `studio@demo.com` and open Make > Sunrise Road: crew. Channels #general and #announcements, a task board (todo, doing, blocked, done), two upcoming shoot days, a published call sheet with crew call times and the nearest hospital, and a scheduled Google Meet call with "Download .ics" and "Add to Google Calendar".
-8. **Activity consent.** Settings > Activity has the opt-in toggle, "Reset recommendations" and "Delete my activity data".
+It generates throwaway secrets for each run, so it needs no repository secrets. Runs: https://github.com/tandavinci/Konnect/actions
 
-## Configuration
+---
 
-`backend/.env.example` lists every variable with no secret values. The Phase 2 ones:
+## 7. Moderation
 
-| Variable | Needed for | Default / note |
-|----------|-----------|----------------|
-| `S3_PRIVATE_BUCKET` | Pending profile videos and Make files. No anonymous read. | `konnect-private`, created by `npm run setup` |
-| `S3_PRESIGN_ENDPOINT` | Direct browser/phone uploads when the S3 host they see differs from `S3_ENDPOINT` | empty |
-| `FFMPEG_PATH`, `FFPROBE_PATH` | Video checks and poster frames | bundled `ffmpeg-static` / `ffprobe-static` |
-| `RETENTION_DAYS` | Raw activity events are deleted after this many days | `90` |
-| `IDENTITY_PROVIDER` | `stub` (test mode) or `hyperverge`. Production refuses the stub. | `stub` outside production |
-| `HYPERVERGE_WORKFLOW_LINK`, `HYPERVERGE_WEBHOOK_SECRET`, `HYPERVERGE_SIGNATURE_HEADER` | Real identity checks | empty; webhook answers 503 without the secret |
-| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI` | Optional Google Calendar sync | empty; Settings > Calendar says it is not set up |
-| `CALENDAR_TOKEN_ENC_KEY` | Encrypts stored Google refresh tokens (32 random bytes, base64) | empty; connect answers 503 |
-
-## Moderation
-
-Reports from Report buttons go to `content_reports`. There is no admin screen; an operator works the queue from `backend/` against the database in `DATABASE_URL`:
+Reports from Report buttons go to `content_reports`. There is no admin screen. An operator works the queue from `backend/` against the database in `DATABASE_URL`:
 
 ```
 npm run moderate -- --list                              # open reports
@@ -233,177 +511,92 @@ npm run moderate -- --report <report-id> --dismiss      # keep it, close its rep
 npm run moderate -- --media <profile-media-id> --remove # take down one profile photo or video
 ```
 
-Removing changes a status column (`removed`, `rejected`); nothing is deleted.
+Removing changes a status column (`removed`, `rejected`). Nothing is deleted.
 
-## Privacy
+---
 
-This describes what the code does. It is not legal advice; have it reviewed before launch, including against India's Digital Personal Data Protection Act (DPDP) 2023.
+## 8. Privacy
+
+This describes what the code does. It is not legal advice. Have it reviewed before launch, including against India's Digital Personal Data Protection Act (DPDP) 2023.
 
 - **Activity tracking is opt-in.** Impressions, dwell time and skips are recorded only after the user turns on Settings > Activity, which explains what is collected. Turning it off stops collection at once. Actions (react, hide, follow, apply) are kept because they are the user's own choices.
-- **90-day retention.** Raw activity events are deleted after `RETENTION_DAYS` (90). Only per-interest counters derived from them stay, and "Reset recommendations" clears those. "Delete my activity data" removes both.
+- **90-day retention.** Raw activity events are deleted after `RETENTION_DAYS` (90). Only per-interest counters derived from them stay. "Reset recommendations" clears those and "Delete my activity data" removes both.
 - **No "who viewed your profile".** Views are never shown to other users and there is no API for it.
 - **Verification stores the result only.** Konnect keeps the status, time, vendor reference and a short list of non-identifying fields (country, document type, liveness result). No ID image, face image or document number is stored. Consent is recorded before the check starts and withdrawing deletes the record.
 - **Profile photos** are re-encoded with EXIF and location data stripped.
 
-## Troubleshooting
+---
+
+## 9. Troubleshooting
 
 | Symptom | Fix |
 |---------|-----|
 | `docker: error during connect` or `npm run setup` hangs | Start Docker Desktop, wait until it reports running, rerun `npm run setup`. |
-| Server exits with "Missing required environment variable" | Fill in `backend/.env` from `backend/.env.example`. Wildcard origins are rejected. |
+| Docker images cannot be pulled (timeouts, rate limit, proxy) | Check your network or proxy settings in Docker Desktop, run `docker login` to lift the anonymous pull limit, then rerun `npm run setup`. Images used: `postgis/postgis:16-3.4`, `redis:7-alpine`, a MinIO server and `cgr.dev/chainguard/minio-client`. Pull one by hand with `docker pull <image>` to see the real error. |
+| Server exits with "Missing required environment variable" | Fill in `backend/.env` from `backend/.env.example`. `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` and `CORS_ORIGIN` are required. `*` is rejected. |
 | `password authentication failed` | The password in `DATABASE_URL` must match `POSTGRES_PASSWORD` in the root `.env`. If you changed it after the first start, run `docker compose down -v` (this deletes dev data) and `npm run setup` again. |
+| Port already in use (`EADDRINUSE`, 3000, 4000, 8082, 5434, 6380, 9100) | Find the process with `Get-NetTCPConnection -LocalPort 4000` (bash: `lsof -i :4000`) and stop it, or pick another port. Web: `npx next dev -p 3001`. Expo: `npx expo start --port 8083`. API: `PORT=` in `backend/.env`. Add any new web or Expo origin to `CORS_ORIGIN`. For Docker ports, edit `docker-compose.yml` and the URLs in `backend/.env`. |
 | Web shows "The app is missing NEXT_PUBLIC_API_URL" | Create `frontend/.env.local` from `frontend/.env.local.example` and restart `next dev`. |
+| "Can't reach the server" on the web or Expo web build | The API is not running, or the page's origin is not in `CORS_ORIGIN`. Check http://localhost:4000/health, then `CORS_ORIGIN`. Restart the backend after editing. |
+| Phone cannot reach the API | Same Wi-Fi. `mobile/.env` has the current LAN IP (rerun `write-mobile-env.ps1`). `allow-firewall.ps1` was run once as administrator. Expo was restarted. Test `http://<LAN IP>:4000/health` in the phone's browser. |
+| CORS errors after the Wi-Fi changed | Your LAN IP changed. Rerun `write-mobile-env.ps1`, put the new origin in `CORS_ORIGIN`, restart the backend and Expo. |
 | Login returns 429 | The auth limiter allows 10 attempts per 15 minutes per IP. Wait, or clear the keys: `docker exec konnect-redis sh -c "redis-cli --scan --pattern 'rl:*' \| xargs -r redis-cli del"`. |
-| "You've posted 10 crew calls today" in repeated test runs | Daily caps live in Redis keys `daily:*`. Delete them to reset. |
-| Phone cannot reach the API | Same Wi-Fi, `mobile/.env` has the current LAN IP (rerun `write-mobile-env.ps1`), firewall script run once, Expo restarted. |
-| Port 3000 or 8082 already in use | Stop the other process, or pick another port (`npx next dev -p 3001`, `npx expo start --port 8083`) and add it to `CORS_ORIGIN`. |
-| Uploads fail | MinIO must be running (`docker compose ps`) and `S3_*` in `backend/.env` must match the MinIO credentials. |
+| "You've posted 10 crew calls today" in repeated test runs | Daily caps live in Redis keys `daily:*`. Delete them the same way: `docker exec konnect-redis sh -c "redis-cli --scan --pattern 'daily:*' \| xargs -r redis-cli del"`. |
+| Uploads fail (photos, video, Make files) | MinIO must be running (`docker compose ps`). `S3_*` in `backend/.env` must match the MinIO credentials. Run `docker compose up -d minio-init-private` so the private bucket exists. For a phone, set `S3_PRESIGN_ENDPOINT` to the LAN address of MinIO. |
+| A video is refused | It must be an MP4/MOV-type video of 60 seconds or less. The web page also refuses files over 40 MB. |
+| `npm run install:all` did not install mobile | It installs only the backend and web app. Run `npm install --prefix mobile`. |
+| Vitest workers crash with `0xC0000409` on Windows | Run the crashed file alone. CI on Linux is the reference. |
 
-## API Endpoints
+---
 
-### Auth
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/v1/auth/register` | Create account |
-| POST | `/api/v1/auth/login` | Login, get tokens |
-| POST | `/api/v1/auth/refresh` | Refresh access token |
-| POST | `/api/v1/auth/change-password` | Change password |
-| POST | `/api/v1/auth/logout` | Invalidate tokens |
-| GET | `/api/v1/auth/me` | Get current user |
-
-### Raves (Karma System)
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/v1/raves/:receiverId` | Give a Rave |
-| DELETE | `/api/v1/raves/:receiverId` | Revoke a Rave |
-| GET | `/api/v1/raves/check/:receiverId` | Check if raved |
-| GET | `/api/v1/raves/user/:userId` | User's received raves |
-| GET | `/api/v1/raves/feed` | Velocity-ranked feed |
-| GET | `/api/v1/raves/leaderboard` | Top raved users |
-
-### Jobs & Comments
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/v1/jobs` | Create job (shield check) |
-| GET | `/api/v1/jobs` | List jobs (filterable) |
-| GET | `/api/v1/jobs/:id` | Job details |
-| PATCH | `/api/v1/jobs/:id` | Update job |
-| POST | `/api/v1/jobs/:id/comments` | Pitch on a job |
-| GET | `/api/v1/jobs/:id/comments` | Get pitches |
-| DELETE | `/api/v1/jobs/:id/comments/:commentId` | Delete a pitch |
-
-### Location (PostGIS)
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| PUT | `/api/v1/location/home` | Set home location |
-| PUT | `/api/v1/location/live` | Update GPS coords |
-| DELETE | `/api/v1/location/live` | Stop sharing live location |
-| GET | `/api/v1/location/me` | Get my location |
-| GET | `/api/v1/location/nearby` | Find nearby crew |
-| GET | `/api/v1/location/search` | Search by city |
-| GET | `/api/v1/location/hubs` | Film hub cities |
-
-### Crew Calls
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/v1/crew-calls` | Post a call (Shield Check, daily cap per user) |
-| GET | `/api/v1/crew-calls` | Open calls (`craft_id`, `city`, `urgency`) |
-| GET | `/api/v1/crew-calls/:id` | Call details |
-| PUT / DELETE | `/api/v1/crew-calls/:id` | Edit or cancel (poster only) |
-| GET | `/api/v1/crew-calls/:id/matches` | Matching crew (poster only) |
-| POST | `/api/v1/crew-calls/:id/apply` | Apply with rate and note |
-| GET | `/api/v1/crew-calls/:id/applications` | Applicants (poster only) |
-| PATCH | `/api/v1/crew-calls/applications/:appId` | Accept or decline (`{ accept }`) |
-| GET | `/api/v1/crew-calls/my/applications` | My applications |
-| GET / POST | `/api/v1/crew-calls/profile/skills`, `/equipment`, `/availability` | List and add skills, gear and availability for matching |
-| DELETE | `/api/v1/crew-calls/profile/skills/:skillId`, `/equipment/:equipmentId`, `/availability/:availabilityId` | Remove one entry |
-
-### Teams
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/v1/teams/from-crew-call` | Form a team from accepted applicants |
-| POST | `/api/v1/teams` | Create a team |
-| GET | `/api/v1/teams`, `/api/v1/teams/:id` | My teams, team with members |
-| GET / POST | `/api/v1/teams/:id/messages` | Group chat history and send |
-| POST / DELETE | `/api/v1/teams/:id/members[/:userId]` | Add, remove or leave |
-
-
-### Profiles & Crafts
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/profiles/:userId` | Public profile |
-| PUT | `/api/v1/profiles/me` | Update my craft, bio, portfolio and home city |
-| GET | `/api/v1/crafts` | All crafts (grouped) |
-| GET | `/api/v1/crafts/:id` | One craft |
-
-### Chat
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/v1/chat/rooms` | Create chat room |
-| GET | `/api/v1/chat/rooms` | My chat rooms |
-| GET | `/api/v1/chat/rooms/:id/messages` | Room messages |
-
-### Notifications
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/notifications` | My notifications |
-| GET | `/api/v1/notifications/unread-count` | Unread badge count |
-| PATCH | `/api/v1/notifications/:id/read` | Mark as read |
-| POST | `/api/v1/notifications/read-all` | Mark all read |
-| POST / DELETE | `/api/v1/notifications/token` | Register or remove this device's Expo push token |
-
-### Uploads
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/v1/upload/headshot` | Upload profile image |
-| POST | `/api/v1/upload/portfolio` | Upload portfolio images |
-
-## Access Control Matrix
-
-| Action | Free (<5 Raves) | Free (>=5 Raves) | Pro/Studio |
-|--------|----------------|-----------------|------------|
-| Showcase uploads | Unlimited | Unlimited | Unlimited (Boosted) |
-| Give Rave | 1 per user | 1 per user | 1 per user |
-| Comment on Job | 5/day | 15/day | Unlimited |
-| Post Job | Blocked | 10/day | Unlimited |
-| Initiate DM | Via job comment | Via job comment | Any comment |
-
-## WebSocket Events
-
-Connect with Socket.io to the API URL (`http://localhost:4000`) with path `/ws` and the access token.
-
-| Event | Direction | Description |
-|-------|-----------|-------------|
-| `join_room` | Client -> Server | Join a chat room |
-| `join_team`, `team_send_message` | Client -> Server | Join and write to a team chat |
-| `team_message` | Server -> Client | New team chat message |
-| `send_message` | Client -> Server | Send a message |
-| `mark_read` | Client -> Server | Mark messages read |
-| `typing` | Client -> Server | Typing indicator |
-| `new_message` | Server -> Client | New message in room |
-| `notification` | Server -> Client | Push notification |
-| `message_notification` | Server -> Client | Unread message alert |
-| `messages_read` | Server -> Client | Read receipt |
-
-## Key Algorithms
-
-### Rave Velocity Score
-
-Content ranking uses time-decay scoring:
+## 10. Project structure
 
 ```
-Score = total_raves / (hours_since_posted)^1.5
+konnect/
+├── backend/            Express API
+│   ├── src/routes/     One file per area (auth, feed, posts, make, calendar ...)
+│   ├── src/services/   Business logic
+│   ├── src/database/   Migrations 001-031, migrate.ts, seed.ts
+│   ├── src/demo/       In-memory API for npm run demo
+│   ├── src/feed/ jobs/ media/ verification/ storage/ middleware/ config/
+│   ├── test/           vitest suite (27 files)
+│   └── scripts/        smoke.ts, moderate.ts, seed-load.ts
+├── frontend/           Next.js 14 web app (src/app pages, src/components), Playwright specs in e2e/
+├── mobile/             Expo SDK 51 app (app/ screens, src/ components)
+├── design/tokens.json  Colour tokens for both themes
+├── docs/API.md         Endpoint reference
+├── scripts/            write-mobile-env.ps1, allow-firewall.ps1, init-db.sh
+├── docker-compose.yml  Postgres+PostGIS, Redis, MinIO, optional backend/frontend containers
+└── .github/workflows/ci.yml
 ```
 
-Fresh profiles with many raves rank higher in the feed.
+Tech: Next.js 14, Expo SDK 51 (React Native 0.74), Node.js 20, Express, TypeScript, zod, PostgreSQL 16 with PostGIS, Redis 7, Socket.io (path `/ws`), JWT access tokens with rotating refresh tokens, S3 API storage, Expo Push API, vitest, Playwright.
 
-### Shield Check (Job Posting)
+---
 
-```
-IF account_tier > 0 → Allow
-ELSE IF total_raves >= 5 → Allow (max 10/day)
-ELSE → HTTP 403
-```
+## 11. API reference
+
+The full endpoint tables, access rules and WebSocket events are in [docs/API.md](docs/API.md). All paths start with `/api/v1`. Areas:
+
+`/auth`, `/raves`, `/jobs`, `/location`, `/profiles`, `/crafts`, `/chat`, `/upload`, `/notifications`, `/crew-calls`, `/teams`, `/settings`, `/interests`, `/verification`, `/follows`, `/posts`, `/feed`, `/profile-media`, `/events`, `/make`, `/calendar`.
+
+Health check: `GET /health`.
+
+---
+
+## Known limitations and what is not verified
+
+- **Phone.** The app has not run in Expo Go on a physical phone. Only the Expo web build was exercised, in both themes. Native photo and video pickers and uploads are untested.
+- **Push.** Real push delivery is unverified. It needs an EAS project id and a device. Only a local stand-in for the Expo push API was used.
+- **Storage.** Uploads were tested against MinIO only, not AWS S3. Cloudinary is not implemented.
+- **HyperVerge.** The adapter has not run against a live sandbox. Only the stub was used.
+- **Google Calendar.** Sync has not run against Google. It is covered by tests with a mocked Google. The .ics download and the Add to Google Calendar link work without it.
+- **Docker.** A full `docker compose up` of the backend and frontend containers was not exercised. Use the host path in section 2.
+- **Live location.** The live-location pin on a device is not exercised.
+- **Orange-share check.** `orange-share.spec.ts` covers Feed, Jobs, Crew calls, Profile and Teams. Make, Settings, Verify and Discover are not measured.
+- **Deferred.** Email verification and checks against fake accounts giving Raves. Paid-tier feed boost (off; the demo has a labelled preview only). Breaking dependency upgrades: Next.js (advisories), Expo SDK, zod 4, uuid. See `npm audit`.
+- **Windows tests.** vitest workers sometimes crash on Windows. Linux CI is the reference.
+- Web `refreshUser` clears tokens on any error, so a network drop logs the user out.
 
 ## License
 

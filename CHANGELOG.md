@@ -19,6 +19,8 @@ Personalised feed, profile media, identity verification, the Make workspace, lig
 - Mobile Discover tab is replaced by Make; Discover opens from the search icon on Feed.
 - Team socket messages broadcast through a static `getIO` import (the lazy `require` skipped the broadcast under the test runner).
 
+### Documentation
+- README rewritten as an install and usage guide (demo quick start, full install, mobile on a phone, task-based user guide, integrations, troubleshooting). Endpoint tables moved to `docs/API.md` and updated for Phase 2 routes.
 ## [dec12 update] - 2026-12-12
 
 Moves the app from a demo-only prototype to a real-database app. Postgres, PostGIS, Redis and MinIO now run, and migrations 001-017, the seed, the backend tests, the smoke script and the Playwright specs were run against them.
