@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { api, UserSettings } from '@/lib/api';
+import { api, CalendarStatus, UserSettings } from '@/lib/api';
 import { errorText } from '@/lib/errors';
 import { setTrackingConsent } from '@/lib/activity';
 import { SkeletonRows } from '@/components/Skeleton';
@@ -23,7 +23,9 @@ function Settings() {
   const [actionError, setActionError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState<'reset' | 'delete' | null>(null);
+  const [confirm, setConfirm] = useState<'reset' | 'delete' | 'calendar' | null>(null);
+  const [calendar, setCalendar] = useState<CalendarStatus | null>(null);
+  const [calendarError, setCalendarError] = useState('');
 
   const load = useCallback(() => {
     setError('');
@@ -32,6 +34,29 @@ function Settings() {
       .catch((err) => setError(errorText(err, "Couldn't load your settings. Try again.")));
   }, []);
   useEffect(load, [load]);
+
+  const loadCalendar = useCallback(() => {
+    setCalendarError('');
+    api.calendarStatus().then(setCalendar).catch((err) => setCalendarError(errorText(err, "Couldn't load your calendar connection. Try again.")));
+  }, []);
+  useEffect(loadCalendar, [loadCalendar]);
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get('calendar');
+    if (result === 'connected') setMessage('Google Calendar is connected.');
+    if (result === 'failed') setCalendarError("Google didn't connect. Try again.");
+  }, []);
+
+  async function connectCalendar() {
+    setBusy(true);
+    setCalendarError('');
+    try {
+      const { url } = await api.calendarConnect();
+      window.location.href = url;
+    } catch (err) {
+      setCalendarError(errorText(err, "Couldn't start the connection. Try again."));
+      setBusy(false);
+    }
+  }
 
   async function toggle(on: boolean) {
     setBusy(true);
@@ -57,7 +82,11 @@ function Settings() {
     setActionError('');
     setMessage('');
     try {
-      if (which === 'reset') {
+      if (which === 'calendar') {
+        await api.calendarDisconnect();
+        setMessage('Google Calendar is disconnected.');
+        loadCalendar();
+      } else if (which === 'reset') {
         await api.resetRecommendations();
         setMessage('Recommendations reset. Your picked interests stay.');
       } else {
@@ -85,6 +114,7 @@ function Settings() {
       ) : !settings ? (
         <SkeletonRows count={3} label="Loading your settings" />
       ) : (
+        <>
         <section aria-labelledby="activity-heading">
           <h2 id="activity-heading" style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem' }}>Activity</h2>
           {actionError && <p role="alert" className="field-error" style={{ marginTop: '10px' }}>{actionError}</p>}
@@ -119,14 +149,42 @@ function Settings() {
           </div>
           {message && <p role="status" style={{ marginTop: '14px', fontSize: '14px' }}>{message}</p>}
         </section>
+        <section aria-labelledby="calendar-heading" style={{ marginTop: '32px' }}>
+          <h2 id="calendar-heading" style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem' }}>Calendar</h2>
+          <div className="settings-row">
+            <p className="muted" style={{ fontSize: '14px' }}>
+              Connect Google Calendar and team calls you are on are added to your own calendar. Konnect only writes events for calls; it does not read your other events
+              and does not invite anyone by email. You can always download a .ics file instead.
+            </p>
+            {calendarError ? (
+              <div role="alert">
+                <p className="field-error">{calendarError}</p>
+                <button type="button" className="btn-secondary" onClick={loadCalendar}>Retry</button>
+              </div>
+            ) : !calendar ? (
+              <div className="skeleton" style={{ width: '40%', height: 18 }} role="status" aria-label="Loading calendar connection" />
+            ) : calendar.connected ? (
+              <div style={{ display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <span>Connected{calendar.google_email ? ` as ${calendar.google_email}` : ''}.</span>
+                <button type="button" className="btn-secondary" disabled={busy} onClick={() => setConfirm('calendar')}>Disconnect Google Calendar</button>
+              </div>
+            ) : calendar.configured ? (
+              <div><button type="button" className="btn-primary" disabled={busy} onClick={connectCalendar}>Connect Google Calendar</button></div>
+            ) : (
+              <p style={{ fontSize: '14px' }}>Google Calendar is not set up on this server yet. Calls still have an Add to Google Calendar link and a .ics download.</p>
+            )}
+          </div>
+        </section>        </>
       )}
       {confirm && (
         <ConfirmDialog
-          title={confirm === 'reset' ? 'Reset recommendations?' : 'Delete your activity data?'}
-          body={confirm === 'reset'
+          title={confirm === 'calendar' ? 'Disconnect Google Calendar?' : confirm === 'reset' ? 'Reset recommendations?' : 'Delete your activity data?'}
+          body={confirm === 'calendar'
+            ? 'Konnect stops adding calls to your calendar and revokes its access at Google. Events already on your calendar stay.'
+            : confirm === 'reset'
             ? 'Your feed starts again from the interests you picked. This cannot be undone.'
             : 'Your recorded actions and what the feed learned from them are deleted. This cannot be undone.'}
-          confirmLabel={confirm === 'reset' ? 'Reset' : 'Delete'}
+          confirmLabel={confirm === 'calendar' ? 'Disconnect' : confirm === 'reset' ? 'Reset' : 'Delete'}
           danger
           onCancel={() => setConfirm(null)}
           onConfirm={runConfirmed}

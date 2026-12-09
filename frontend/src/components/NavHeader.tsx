@@ -18,6 +18,7 @@ const navLinks = [
   { href: '/jobs', label: 'Jobs' },
   { href: '/crewcalls', label: 'Crew calls' },
   { href: '/teams', label: 'Teams' },
+  { href: '/make', label: 'Make' },
   { href: '/discover', label: 'Discover' },
   { href: '/chat', label: 'Messages' },
 ];

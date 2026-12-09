@@ -17,7 +17,13 @@ export type NotificationType =
   | 'TEAM_FORMED'
   | 'TEAM_MEMBER_ADDED'
   | 'NEW_FOLLOWER'
-  | 'POST_COMMENT_RECEIVED';
+  | 'POST_COMMENT_RECEIVED'
+  | 'MAKE_TASK_ASSIGNED'
+  | 'MAKE_SHOOT_DAY_CHANGED'
+  | 'MAKE_CALL_SHEET_PUBLISHED'
+  | 'MAKE_FILE_SHARED'
+  | 'MAKE_CALL_SCHEDULED'
+  | 'MAKE_MENTION';
 
 export interface Notification {
   id: string;
@@ -38,6 +44,12 @@ const TYPE_LABEL: Partial<Record<NotificationType, string>> = {
   TEAM_MEMBER_ADDED: 'Added to a team',
   NEW_FOLLOWER: 'New follower',
   POST_COMMENT_RECEIVED: 'New comment',
+  MAKE_TASK_ASSIGNED: 'Task for you',
+  MAKE_SHOOT_DAY_CHANGED: 'Shoot day changed',
+  MAKE_CALL_SHEET_PUBLISHED: 'Call sheet',
+  MAKE_FILE_SHARED: 'File shared',
+  MAKE_CALL_SCHEDULED: 'Call scheduled',
+  MAKE_MENTION: 'Mention',
 };
 
 // Where a notification leads, from the ids the backend puts in its data.
@@ -55,6 +67,15 @@ function hrefFor(n: Notification): string | null {
     case 'TEAM_MEMBER_ADDED': {
       const id = d.team_id || d.teamId;
       return id ? `/teams/${id}` : null;
+    }
+    case 'MAKE_TASK_ASSIGNED':
+    case 'MAKE_SHOOT_DAY_CHANGED':
+    case 'MAKE_CALL_SHEET_PUBLISHED':
+    case 'MAKE_FILE_SHARED':
+    case 'MAKE_CALL_SCHEDULED':
+    case 'MAKE_MENTION': {
+      const id = d.team_id || d.teamId;
+      return id ? `/make/${id}` : null;
     }
     case 'NEW_FOLLOWER':
       return d.follower_id ? `/profile/${d.follower_id}` : null;
@@ -77,6 +98,12 @@ function iconFor(type?: NotificationType): IconName {
     case 'TEAM_FORMED':
     case 'NEW_FOLLOWER':
     case 'POST_COMMENT_RECEIVED':
+    case 'MAKE_TASK_ASSIGNED':
+    case 'MAKE_SHOOT_DAY_CHANGED':
+    case 'MAKE_CALL_SHEET_PUBLISHED':
+    case 'MAKE_FILE_SHARED':
+    case 'MAKE_CALL_SCHEDULED':
+    case 'MAKE_MENTION':
     case 'TEAM_MEMBER_ADDED': return 'users';
     default: return 'bell';
   }

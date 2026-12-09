@@ -201,9 +201,36 @@ export interface TeamMessage {
   sender_name?: string;
   message_text: string;
   message_type: string;
+  channel_id?: string | null;
   created_at: string;
 }
 
+export interface MakeChannel { id: string; team_id: string; slug: string; name: string; kind: 'general' | 'announcements' | 'custom'; unread_count: number }
+export type TaskStatus = 'todo' | 'doing' | 'blocked' | 'done';
+export interface MakeTask {
+  id: string; team_id: string; title: string; description: string | null; status: TaskStatus; priority: 'low' | 'normal' | 'high';
+  assignee_id: string | null; assignee_name: string | null; due_date: string | null; shoot_day_id: string | null; created_by: string | null;
+}
+export interface ShootDay {
+  id: string; team_id: string; shoot_date: string; title: string; call_time: string | null; wrap_time: string | null;
+  location_name: string | null; address: string | null; notes: string | null; status: 'planned' | 'shot' | 'cancelled';
+  has_call_sheet?: boolean; call_sheet_status?: 'draft' | 'published' | null;
+}
+export interface CallSheetEntry { id?: string; user_id: string | null; display_name: string; role: string | null; call_time: string | null; notes: string | null }
+export interface CallSheetScene { scene_no: string; set?: string; pages?: string; notes?: string }
+export interface CallSheet {
+  id: string; shoot_day_id: string; general_call_time: string | null; hospital_name: string | null; hospital_address: string | null;
+  emergency_contact: string | null; weather_note: string | null; scenes: CallSheetScene[]; notes: string | null;
+  status: 'draft' | 'published'; version: number; published_at: string | null; shoot_day: ShootDay; entries: CallSheetEntry[];
+}
+export interface CallSheetSummary { id: string; shoot_day_id: string; status: 'draft' | 'published'; version: number; title: string; shoot_date: string }
+export interface MakeFile { id: string; name: string; mime: string; bytes: number; uploaded_by: string | null; uploader_name: string | null; created_at: string }
+export interface MakeCall {
+  id: string; team_id: string; title: string; starts_at: string; duration_min: number; join_url: string;
+  provider: 'google_meet' | 'zoom' | 'external'; notes: string | null; status: 'scheduled' | 'cancelled'; created_by: string | null;
+  google_add_url: string; my_calendar_status?: string | null;
+}
+export interface CalendarStatus { configured: boolean; connected: boolean; google_email: string | null }
 export type NotificationType =
   | 'rave_received'
   | 'comment_on_job'
@@ -215,7 +242,13 @@ export type NotificationType =
   | 'TEAM_FORMED'
   | 'TEAM_MEMBER_ADDED'
   | 'NEW_FOLLOWER'
-  | 'POST_COMMENT_RECEIVED';
+  | 'POST_COMMENT_RECEIVED'
+  | 'MAKE_TASK_ASSIGNED'
+  | 'MAKE_SHOOT_DAY_CHANGED'
+  | 'MAKE_CALL_SHEET_PUBLISHED'
+  | 'MAKE_FILE_SHARED'
+  | 'MAKE_CALL_SCHEDULED'
+  | 'MAKE_MENTION';
 
 export type PushPlatform = 'ios' | 'android' | 'web';
 
@@ -676,6 +709,67 @@ class ApiClient {
   async markAllNotificationsRead() {
     return this.request('/notifications/read-all', { method: 'POST' });
   }
+
+  // Make
+  private make(teamId: string, path: string) { return `/make/teams/${teamId}${path}`; }
+  async makeChannels(teamId: string) { return this.request<MakeChannel[]>(this.make(teamId, '/channels')); }
+  async makeCreateChannel(teamId: string, name: string) { return this.request<MakeChannel>(this.make(teamId, '/channels'), { method: 'POST', body: { name } }); }
+  async makeMarkRead(teamId: string, channelId: string) { return this.request(this.make(teamId, `/channels/${channelId}/read`), { method: 'POST' }); }
+  async makeMessages(teamId: string, channelId: string) { return this.request<TeamMessage[]>(this.make(teamId, '/messages'), { params: { channel_id: channelId, limit: '100' } }); }
+  async makeSend(teamId: string, channelId: string, text: string) {
+    return this.request<TeamMessage>(this.make(teamId, '/messages'), { method: 'POST', body: { message_text: text, channel_id: channelId } });
+  }
+  async makeTasks(teamId: string) { return this.request<MakeTask[]>(this.make(teamId, '/tasks')); }
+  async makeCreateTask(teamId: string, body: Partial<MakeTask> & { title: string }) { return this.request<MakeTask>(this.make(teamId, '/tasks'), { method: 'POST', body }); }
+  async makeUpdateTask(teamId: string, id: string, body: Partial<MakeTask>) { return this.request<MakeTask>(this.make(teamId, `/tasks/${id}`), { method: 'PATCH', body }); }
+  async makeDeleteTask(teamId: string, id: string) { return this.request(this.make(teamId, `/tasks/${id}`), { method: 'DELETE' }); }
+  async makeShootDays(teamId: string) { return this.request<ShootDay[]>(this.make(teamId, '/shoot-days')); }
+  async makeCreateShootDay(teamId: string, body: Partial<ShootDay> & { shoot_date: string; title: string }) { return this.request<ShootDay>(this.make(teamId, '/shoot-days'), { method: 'POST', body }); }
+  async makeUpdateShootDay(teamId: string, id: string, body: Partial<ShootDay>) { return this.request<ShootDay>(this.make(teamId, `/shoot-days/${id}`), { method: 'PATCH', body }); }
+  async makeDeleteShootDay(teamId: string, id: string) { return this.request(this.make(teamId, `/shoot-days/${id}`), { method: 'DELETE' }); }
+  async makeDaySheet(teamId: string, dayId: string) { return this.request<CallSheet | null>(this.make(teamId, `/shoot-days/${dayId}/call-sheet`)); }
+  async makeSaveSheet(teamId: string, dayId: string, body: Partial<Omit<CallSheet, 'shoot_day' | 'entries'>> & { entries?: CallSheetEntry[] }) {
+    return this.request<CallSheet>(this.make(teamId, `/shoot-days/${dayId}/call-sheet`), { method: 'PUT', body });
+  }
+  async makeSheets(teamId: string) { return this.request<CallSheetSummary[]>(this.make(teamId, '/call-sheets')); }
+  async makeSheet(teamId: string, id: string) { return this.request<CallSheet>(this.make(teamId, `/call-sheets/${id}`)); }
+  async makePublishSheet(teamId: string, id: string) { return this.request<CallSheet>(this.make(teamId, `/call-sheets/${id}/publish`), { method: 'POST' }); }
+  async makeFiles(teamId: string) { return this.request<MakeFile[]>(this.make(teamId, '/files')); }
+  async makeDeleteFile(teamId: string, id: string) { return this.request(this.make(teamId, `/files/${id}`), { method: 'DELETE' }); }
+  async makeFileUrl(teamId: string, id: string) { return this.request<{ url: string; name: string }>(this.make(teamId, `/files/${id}/url`)); }
+  /** Private-bucket upload: ask for a presigned POST, send the bytes straight to storage, then confirm. */
+  async makeUploadFile(teamId: string, file: File, channelId?: string) {
+    const init = await this.request<{ file_id: string; upload: { url: string; fields: Record<string, string> } }>(
+      this.make(teamId, '/files/init'),
+      { method: 'POST', body: { name: file.name, mime: file.type, bytes: file.size, channel_id: channelId } }
+    );
+    const form = new FormData();
+    Object.entries(init.upload.fields).forEach(([k, v]) => form.append(k, v));
+    form.append('file', file);
+    const put = await fetch(init.upload.url, { method: 'POST', body: form });
+    if (!put.ok) throw new ApiError(put.status, "The upload didn't finish. Try again.", 'UPLOAD_FAILED');
+    return this.request<MakeFile>(this.make(teamId, '/files/complete'), { method: 'POST', body: { file_id: init.file_id } });
+  }
+  async makeCalls(teamId: string) { return this.request<MakeCall[]>(this.make(teamId, '/calls')); }
+  async makeCreateCall(teamId: string, body: { title: string; starts_at: string; duration_min: number; join_url: string; notes?: string }) {
+    return this.request<MakeCall>(this.make(teamId, '/calls'), { method: 'POST', body });
+  }
+  async makeCancelCall(teamId: string, id: string) { return this.request<MakeCall>(this.make(teamId, `/calls/${id}`), { method: 'DELETE' }); }
+  /** Fetch the .ics with the Bearer token and hand it to the browser as a download. */
+  async makeDownloadIcs(teamId: string, id: string) {
+    if (!this.baseUrl) throw new Error(MISSING_API_URL);
+    const res = await fetch(`${this.baseUrl}/api/v1${this.make(teamId, `/calls/${id}/ics`)}`, { headers: { Authorization: `Bearer ${this.getToken()}` } });
+    if (!res.ok) throw new ApiError(res.status, "Couldn't download the calendar file. Try again.", 'ICS_FAILED');
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'konnect-call.ics';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+  async calendarStatus() { return this.request<CalendarStatus>('/calendar/status'); }
+  async calendarConnect() { return this.request<{ url: string }>('/calendar/google/connect', { method: 'POST', body: { return_to: 'web' } }); }
+  async calendarDisconnect() { return this.request('/calendar/google', { method: 'DELETE' }); }
 
   // Uploads
   async uploadHeadshot(file: File) {
