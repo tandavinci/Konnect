@@ -16,6 +16,7 @@
     "test:ci": "vitest run --reporter=verbose",
     "smoke": "ts-node scripts/smoke.ts",
     "seed-load": "ts-node scripts/seed-load.ts",
+    "moderate": "ts-node scripts/moderate.ts",
     "aggregate": "ts-node src/jobs/aggregate.ts"
   },
   "dependencies": {
@@ -51,6 +52,7 @@
     "@types/supertest": "^7.2.1",
     "@types/uuid": "^10.0.0",
     "cross-env": "^10.1.0",
+    "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",

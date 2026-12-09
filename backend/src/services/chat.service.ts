@@ -227,7 +227,7 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
         }
 
         // Persist and broadcast (uses teamService.sendMessage which handles broadcast)
-        const { teamService } = require('./team.service');
+        const { teamService } = await import('./team.service');
         await teamService.sendMessage(teamId, user.userId, message.trim(), channelId);
       } catch {
         socket.emit('error', { message: 'Couldn\'t send. Check your connection and try again.' });

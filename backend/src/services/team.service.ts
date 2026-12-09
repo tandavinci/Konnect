@@ -6,11 +6,7 @@ import { requireActiveMember } from '../middleware/teamMember';
 import { notificationService } from './notification.service';
 import { createDefaultChannels, resolveChannel } from './make-channels';
 
-let _getIO: (() => import('socket.io').Server) | null = null;
-function getIO() {
-  if (!_getIO) { _getIO = require('./chat.service').getIO; }
-  return _getIO!();
-}
+import { getIO } from './chat.service';
 
 export class TeamService {
   private requireActiveMember(teamId: string, userId: string) {
