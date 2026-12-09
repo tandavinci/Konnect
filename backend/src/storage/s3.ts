@@ -73,6 +73,11 @@ export class S3StorageProvider implements StorageProvider {
     }
   }
 
+  async getStream(key: string): Promise<NodeJS.ReadableStream> {
+    const out = await this.client.send(new GetObjectCommand({ Bucket: this.settings.bucket, Key: key }));
+    return out.Body as NodeJS.ReadableStream;
+  }
+
   async getRange(key: string, start: number, end: number): Promise<Buffer> {
     const out = await this.client.send(
       new GetObjectCommand({ Bucket: this.settings.bucket, Key: key, Range: `bytes=${start}-${end}` })

@@ -22,6 +22,10 @@ function fakeClient() {
           if (!o) throw Object.assign(new Error('nope'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } });
           return { ContentLength: o.length, ContentType: 'video/mp4' };
         }
+        if (name === 'GetObjectCommand' && !cmd.input.Range) {
+          const { Readable } = await import('stream');
+          return { Body: Readable.from([objects.get(Key)!]) };
+        }
         if (name === 'GetObjectCommand') {
           const o = objects.get(Key)!;
           const [s, e] = String(cmd.input.Range).replace('bytes=', '').split('-').map(Number);
@@ -66,6 +70,9 @@ describe('S3StorageProvider with a fake client', () => {
     expect(await s.head('a/b.mp4')).toMatchObject({ size: 10, contentType: 'video/mp4' });
     expect(await s.head('missing')).toBeNull();
     expect((await s.getRange('a/b.mp4', 2, 5)).toString()).toBe('2345');
+    const chunks: Buffer[] = [];
+    for await (const c of (await s.getStream('a/b.mp4')) as AsyncIterable<Buffer>) chunks.push(Buffer.from(c));
+    expect(Buffer.concat(chunks).toString()).toBe('0123456789');
     await s.copy('a/b.mp4', 'c d/e.mp4', 'other-bucket');
     const copy = f.sent.find((x) => x.name === 'CopyObjectCommand').input;
     expect(copy.Bucket).toBe('other-bucket');

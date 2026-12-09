@@ -1,3 +1,7 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { pipeline } from 'stream/promises';
 import { v4 as uuidv4 } from 'uuid';
 import type { Metadata, OutputInfo } from 'sharp';
 import { query } from '../config/database';
@@ -155,13 +159,18 @@ export class ProfileMediaService {
     }
 
     const release = await acquireMediaSlot();
+    let scratch: string | null = null;
     let poster: Buffer;
     let info: { width: number; height: number; durationMs: number };
     try {
-      const url = await priv.presignGet(key, 120);
+      // ffprobe and ffmpeg read a scratch copy, not a URL: the bundled static Linux builds crash when they
+      // resolve a hostname (checked in a node:20 container). The copy is at most 40 MB and deleted below.
+      const localPath = path.join(os.tmpdir(), `konnect-check-${uuidv4()}.mp4`);
+      scratch = localPath;
+      await pipeline(await priv.getStream(key), fs.createWriteStream(localPath));
       let probed;
       try {
-        probed = await probe(url);
+        probed = await probe(localPath);
       } catch {
         return await reject('We could not read that video. Try exporting it again as an MP4.', 'VIDEO_UNREADABLE');
       }
@@ -186,12 +195,13 @@ export class ProfileMediaService {
         return await reject(`That video is ${Math.round(seconds)} seconds. The limit is ${MAX_VIDEO_SECONDS}.`, 'VIDEO_TOO_LONG');
       }
       try {
-        poster = await posterFrame(url, Math.min(1, seconds / 2));
+        poster = await posterFrame(localPath, Math.min(1, seconds / 2));
       } catch {
         return await reject('We could not read that video. Try exporting it again as an MP4.', 'VIDEO_UNREADABLE');
       }
       info = { width: w, height: h, durationMs: Math.round(seconds * 1000) };
     } finally {
+      if (scratch) await fs.promises.unlink(scratch).catch(() => {});
       await release();
     }
 

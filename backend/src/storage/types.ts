@@ -16,6 +16,8 @@ export interface StorageProvider {
   put(key: string, body: Buffer, contentType: string): Promise<string>;
   /** Size and type of an object, or null when it does not exist. */
   head(key: string): Promise<StoredObjectInfo | null>;
+  /** Stream a whole object (used to hand a checked upload to ffprobe and ffmpeg as a scratch file). */
+  getStream(key: string): Promise<NodeJS.ReadableStream>;
   /** Read bytes start..end (inclusive) of an object. */
   getRange(key: string, start: number, end: number): Promise<Buffer>;
   /** Copy an object inside this bucket, or into `toBucket` on the same server. */
