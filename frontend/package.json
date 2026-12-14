@@ -11,7 +11,7 @@
     "check:contrast": "node scripts/check-contrast.mjs"
   },
   "dependencies": {
-    "next": "^14.2.5",
+    "next": "^15.5.29",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "socket.io-client": "^4.7.5"
@@ -23,8 +23,11 @@
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "eslint": "^8.57.0",
-    "eslint-config-next": "^14.2.5",
+    "eslint-config-next": "^15.5.29",
     "pngjs": "^7.0.0",
     "typescript": "^5.5.4"
+  },
+  "overrides": {
+    "postcss": "^8.5.35"
   }
 }
