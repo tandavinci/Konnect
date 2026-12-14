@@ -131,7 +131,7 @@ export class S3StorageProvider implements StorageProvider {
   }
 
   async presignGet(key: string, ttlSeconds: number): Promise<string> {
-    return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.settings.bucket, Key: key }), {
+    return getSignedUrl(this.presignClient, new GetObjectCommand({ Bucket: this.settings.bucket, Key: key }), {
       expiresIn: ttlSeconds,
     });
   }
