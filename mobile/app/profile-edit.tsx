@@ -12,6 +12,7 @@ import { Button, Chip, Field, Label, SectionTitle, Segmented } from '../src/comp
 import { InterestsSection } from '../src/components/InterestsSection';
 import { LinksSection } from '../src/components/LinksSection';
 import { MediaSection } from '../src/components/MediaSection';
+import { PackagesSection } from '../src/components/PackagesSection';
 import { addDays, isoDate, isValidIsoDate, shortDate } from '../src/lib/dates';
 
 const SKILL_CATEGORIES = [
@@ -97,6 +98,7 @@ export default function ProfileEditScreen() {
         <MediaSection />
         <InterestsSection />
         <LinksSection />
+        <PackagesSection />
         <View style={styles.section}>
           <SectionTitle>SKILLS</SectionTitle>
           {skills.length === 0 ? (

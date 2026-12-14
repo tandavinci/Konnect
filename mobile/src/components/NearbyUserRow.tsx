@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { ListRow } from './ListRow';
+import { PACKAGE_TIERS } from '../lib/api';
 import { Fonts, Spacing, FontSize } from '../constants/theme';
 import { makeStyles } from '../constants/makeStyles';
 
@@ -12,6 +13,7 @@ export interface NearbyUser {
   home_city: string;
   home_state: string;
   distance_km?: number;
+  packages?: { id: string; tier_type: string; day_rate: number; shift_hours: number }[];
 }
 
 export function NearbyUserRow({ user, onPress }: { user: NearbyUser; onPress: () => void }) {
@@ -24,6 +26,9 @@ export function NearbyUserRow({ user, onPress }: { user: NearbyUser; onPress: ()
         <Text style={styles.raves}>{user.total_raves} Raves</Text>
       </View>
       <Text style={styles.meta}>{[user.craft_name, place].filter(Boolean).join(' · ')}</Text>
+      {user.packages && user.packages.length > 0 ? (
+        <Text style={styles.meta}>{user.packages.map((p) => `${PACKAGE_TIERS.find((t) => t.value === p.tier_type)?.label} ${p.day_rate}/day, ${p.shift_hours}h`).join(' · ')}</Text>
+      ) : null}
     </ListRow>
   );
 }

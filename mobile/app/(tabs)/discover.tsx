@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, TextInput } from 'react-native';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
-import { api } from '../../src/lib/api';
+import { api, PACKAGE_TIERS, PackageTier } from '../../src/lib/api';
+import { Segmented } from '../../src/components/form';
 import { Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
 import { makeStyles } from '../../src/constants/makeStyles';
 import { useTheme } from '../../src/context/ThemeContext';
@@ -28,6 +29,8 @@ export default function DiscoverScreen() {
   const [city, setCity] = useState('');
   const [state, setState] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
+  const [tier, setTier] = useState<PackageTier | 'any'>('any');
+  const [maxRate, setMaxRate] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -55,7 +58,10 @@ export default function DiscoverScreen() {
       const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const { latitude, longitude } = location.coords;
       await api.updateLiveLocation(latitude, longitude);
-      const result = await api.findNearby(latitude, longitude, 25);
+      const result = await api.findNearby(latitude, longitude, 25, undefined, {
+        tier: tier === 'any' ? undefined : tier,
+        maxDayRate: maxRate ? Number(maxRate) : undefined,
+      });
       setResults(result.data || []);
     } catch (err: any) {
       setError(errorText(err));
@@ -101,9 +107,17 @@ export default function DiscoverScreen() {
         </View>
 
         {mode === 'nearby' ? (
-          <TouchableOpacity style={styles.searchBtn} onPress={searchNearby} disabled={loading}>
-            <Text style={styles.searchBtnText}>{loading ? 'Locating...' : 'Find crew within 25 km'}</Text>
-          </TouchableOpacity>
+          <View style={styles.citySearch}>
+            <Segmented
+              options={[{ value: 'any' as const, label: 'Any' }, ...PACKAGE_TIERS.map((t) => ({ value: t.value, label: t.label }))]}
+              value={tier}
+              onChange={setTier}
+            />
+            <TextInput style={styles.input} placeholder="Max day rate, e.g. 50000" placeholderTextColor={colors.textMuted} value={maxRate} onChangeText={(v) => setMaxRate(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={8} />
+            <TouchableOpacity style={styles.searchBtn} onPress={searchNearby} disabled={loading}>
+              <Text style={styles.searchBtnText}>{loading ? 'Locating...' : 'Find crew within 25 km'}</Text>
+            </TouchableOpacity>
+          </View>
         ) : (
           <View style={styles.citySearch}>
             <TextInput style={styles.input} placeholder="City, e.g. Mumbai" placeholderTextColor={colors.textMuted} value={city} onChangeText={setCity} returnKeyType="next" />
@@ -137,7 +151,7 @@ export default function DiscoverScreen() {
           data={results}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => <NearbyUserRow user={item} onPress={() => router.push(`/user/${item.id}`)} />}
-          ListEmptyComponent={hasSearched ? <EmptyState title="Nobody found here yet" help="Try a nearby city or a wider search." /> : undefined}
+          ListEmptyComponent={hasSearched ? <EmptyState title={mode === 'nearby' && (tier !== 'any' || maxRate) ? 'No crew with that package nearby' : 'Nobody found here yet'} help={mode === 'nearby' && (tier !== 'any' || maxRate) ? 'Clear the package filter or raise the day rate.' : 'Try a nearby city or a wider search.'} /> : undefined}
         />
       )}
     </View>
