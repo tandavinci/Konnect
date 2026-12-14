@@ -467,7 +467,7 @@ Backend tests need the Compose Postgres and Redis running and `backend/.env` fil
 
 ```
 npm test --prefix backend                  # vitest: Shield Check, matching, auth, rate limits, sockets, feed, media, Make, demo parity
-npm run smoke --prefix backend             # 33 steps against a running API on :4000 (BASE_URL=... for another port)
+npm run smoke --prefix backend             # 33 steps against a running API on :4000 (BASE_URL=... for another port). Start that API with RATE_LIMIT_MAX_REQUESTS=1000: the smoke sends about 110 requests
 npm run check:contrast --prefix frontend   # WCAG AA for every text and control colour pair in design/tokens.json
 npm run check:theme --prefix mobile        # no static colours or stray hex in mobile code
 ```

@@ -55,6 +55,8 @@ jobs:
       S3_ENDPOINT: http://localhost:9000
       S3_PUBLIC_BASE_URL: http://localhost:9000/konnect-uploads
       BASE_URL: http://localhost:4000
+      # The smoke script (33 steps) sends more than the default 100 requests per 15 minutes from one IP.
+      RATE_LIMIT_MAX_REQUESTS: '1000'
       # ffmpeg and ffprobe come from the ffmpeg-static and ffprobe-static packages (npm ci), nothing to install.
     defaults:
       run:

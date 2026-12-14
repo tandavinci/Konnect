@@ -6,7 +6,8 @@
  *
  * It registers fresh users (smoke-*@smoke.local), so it needs the sign-in limit
  * (10 per 15 minutes per IP) to have room for 7 registrations, and the general limit
- * (RATE_LIMIT_MAX_REQUESTS per window) to have room for about 50 requests. Exits 0 only if every step passes.
+ * (RATE_LIMIT_MAX_REQUESTS per window) to have room for about 110 requests, so start the API with
+ * RATE_LIMIT_MAX_REQUESTS above the default 100 (CI uses 1000). Exits 0 only if every step passes.
  */
 import dotenv from 'dotenv';
 import { spawnSync } from 'child_process';
