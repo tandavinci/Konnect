@@ -2,6 +2,21 @@
 
 All notable changes to Konnect are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [phase3-briefs-workspaces]
+Rich crew call briefs, Slack-style department channels with set cards, crew packages, Verified Shoot Raves and emergency dispatch. Migrations 032-035.
+### Added
+- Crew call briefs (032): project format, 8 or 12 hour shift, overtime terms, perks, production-provided gear next to crew-owned gear, up to 3 screening questions answered on apply, and a brief file (PDF, PNG, JPEG, WebP up to 15 MB) in the private bucket with a magic-byte check and 300 s signed links. Jobs get the same optional brief columns without questions or files.
+- Department channels and set cards (033): new teams get six channels, `#general-announcements` is read-only for crew, existing teams get the four department channels. `/callsheet` pins a call-time card with a map link and a Got it tracker (`POST /teams/:teamId/messages/:messageId/ack`, socket `team_ack`), `/wrap` marks the day shot, `/gear` sends an urgent kit request (10 a day). Notification types `TEAM_CALLSHEET`, `TEAM_GEAR_REQUEST`.
+- Crew packages (034): up to three rate-card tiers per person (Crew Only, Crew + Core Kit, Full Turnkey Unit), shown on profiles, `package_tier` and `max_day_rate` filters on nearby search, package invites with a 20-a-day cap. Notification type `PACKAGE_INVITE`.
+- Verified Shoot Raves (035): `raves_log.verified_shoot` and `verified_shoot_team_id`. A Rave is tagged when both people are active members of a team with a shoot day marked shot; existing Raves are tagged when `/wrap` runs or a day is set to shot. Shown as a "Verified Shoot" label on profile Rave lists on web and mobile. Counts and the Shield Check are unchanged.
+- Available Today (`GET/PUT /crew-calls/profile/availability/today`) and emergency dispatch (`POST /crew-calls/:id/dispatch`): poster only, urgent calls starting within 24 hours, crew of the call's craft who are Available Today with a live location within 25 km (parameterized `ST_DWithin`), 3 a day per poster in Redis (503 when Redis is down). Notification type `CREW_CALL_EMERGENCY`, high-priority push on a new Android `urgent` channel, recorded in `push_deliveries`.
+- Demo mode mirrors every new route; the parity test, the smoke script (33 steps) and Playwright specs `brief-form`, `workspace-cards`, `packages` and `dispatch` cover them.
+### Changed
+- Dependencies: zod 4, Next.js 15.5, Expo SDK 58 (React Native 0.88, React 19), Node 22 in CI and Dockerfiles. No critical or high `npm audit` advisories remain.
+- Docker Compose: host ports from `BACKEND_HOST_PORT` and `FRONTEND_HOST_PORT`, healthchecks for the backend and frontend.
+- CI runs on `phase3-briefs-workspaces`; the e2e API rate limit is 3000 per window.
+### Not verified
+- Real AWS S3, real Expo push delivery and a physical phone in Expo Go: see the phase 3 final report and the README known limitations.
 ## [demo1 / Phase 2]
 Personalised feed, profile media, identity verification, the Make workspace, light and dark themes, and a demo showcase. Migrations 018-031.
 ### Added

@@ -17,9 +17,9 @@ All paths start with `/api/v1`. They match the files in `backend/src/routes/`. S
 ## Raves (`/raves`)
 | Method | Path | Description |
 |--------|------|-------------|
-| POST / DELETE | `/raves/:receiverId` | Give or revoke a Rave (one per pair) |
+| POST / DELETE | `/raves/:receiverId` | Give or revoke a Rave (one per pair). The response carries `verified_shoot` |
 | GET | `/raves/check/:receiverId` | Have I raved this person |
-| GET | `/raves/user/:userId` | Raves a user received |
+| GET | `/raves/user/:userId` | Raves a user received. Each row has `verified_shoot`: true when giver and receiver are active members of the same team and that team has a shoot day marked `shot` (by `/wrap` or by hand). Existing Raves are tagged when a day is wrapped. The Rave count and the Shield Check are unchanged |
 | GET | `/raves/feed` | Rave-velocity ranked list |
 | GET | `/raves/leaderboard` | Most raved users |
 
@@ -38,7 +38,7 @@ All paths start with `/api/v1`. They match the files in `backend/src/routes/`. S
 | PUT | `/location/home` | Set home city and state |
 | PUT / DELETE | `/location/live` | Share or stop sharing live coordinates |
 | GET | `/location/me` | My location |
-| GET | `/location/nearby` | Crew within a radius (PostGIS) |
+| GET | `/location/nearby` | Crew within a radius (PostGIS). Optional `package_tier` (`crew_only`, `crew_core_kit`, `full_turnkey`) and `max_day_rate`; rows carry `packages[]` |
 | GET | `/location/search` | Search by city |
 | GET | `/location/hubs` | Film hub cities |
 
@@ -50,6 +50,7 @@ All paths start with `/api/v1`. They match the files in `backend/src/routes/`. S
 | GET | `/crew-calls/:id` | Call details |
 | PUT / DELETE | `/crew-calls/:id` | Edit or cancel (poster only) |
 | GET | `/crew-calls/:id/matches` | Matching crew with match score (poster only) |
+| POST | `/crew-calls/:id/dispatch` | Emergency dispatch (poster only). The call must be `urgent`, start today or tomorrow and have a map point. Notifies crew of the call's craft who are Available Today and whose live location is within 25 km, as `CREW_CALL_EMERGENCY` with a high-priority push on the Android `urgent` channel. Returns `{ notified, radius_km }`. Errors: 403 `FORBIDDEN`, 400 `NOT_URGENT` / `NOT_WITHIN_24H` / `NO_LOCATION` / `CALL_CLOSED`, 429 after 3 a day, 503 when Redis is down |
 | POST | `/crew-calls/:id/apply` | Apply with rate and note. `answers` `[{ question_id, answer }]` must cover every screening question (400 `ANSWERS_REQUIRED`); a call with no questions applies in one tap |
 | POST | `/crew-calls/:id/brief/init` | Start a brief file upload (poster only): presigned POST to the private bucket. PDF, PNG, JPEG or WebP, up to 15 MB, 20 per day |
 | POST | `/crew-calls/:id/brief/complete` | Check the file's magic bytes and attach it, body `{ key, name, mime }` (poster only) |
@@ -63,6 +64,7 @@ All paths start with `/api/v1`. They match the files in `backend/src/routes/`. S
 | DELETE | `/crew-calls/profile/equipment/:equipmentId` | Remove gear |
 | GET, POST | `/crew-calls/profile/availability` | List, add availability windows |
 | DELETE | `/crew-calls/profile/availability/:availabilityId` | Remove a window |
+| GET, PUT | `/crew-calls/profile/availability/today` | Read or toggle Available Today. PUT body `{ available: boolean }` adds or removes a one-day `available` window for today; both return `{ available_today }` (true when any available window covers today) |
 
 ## Teams (`/teams`)
 | Method | Path | Description |
@@ -70,7 +72,8 @@ All paths start with `/api/v1`. They match the files in `backend/src/routes/`. S
 | POST | `/teams` | Create a team |
 | POST | `/teams/from-crew-call` | Form a team from accepted applicants |
 | GET | `/teams`, `/teams/:teamId` | My teams, one team with members |
-| GET, POST | `/teams/:teamId/messages` | Group chat history, send |
+| GET, POST | `/teams/:teamId/messages` | Group chat history, send. Optional `channel_id`. Slash commands: `/callsheet HH:MM place [@lat,lng]` (owner, pins a `callsheet_card`), `/wrap` (owner, marks today's shoot day `shot`, posts a `wrap_card` and tags Verified Shoot Raves), `/gear text` (any member, `gear_alert`, 10 a day, 503 when Redis is down). Messages return `message_type`, `card`, `pinned_at`, `ack_count`, `acked_by_me`. Read-only channels accept owner posts only (403) |
+| POST | `/teams/:teamId/messages/:messageId/ack` | Acknowledge a call-sheet card (members, idempotent) |
 | POST | `/teams/:teamId/members` | Add a member |
 | DELETE | `/teams/:teamId/members/:userId` | Remove a member, or leave |
 
@@ -131,7 +134,7 @@ All paths start with `/api/v1`. They match the files in `backend/src/routes/`. S
 | DELETE | `/profile-media/:slot` | Remove a photo or the video |
 
 ## Make (`/make/teams/:teamId/...`)
-All routes below need team membership. Only the team owner can create channels, add, change or delete shoot days, edit and publish call sheets, and post in `#announcements`. Any member can post messages, manage tasks (edit or delete limited to the owner, the creator and the assignee), upload files and schedule calls.
+All routes below need team membership. A team formed from now on gets six channels: `#general`, `#general-announcements` (slug `announcements`, read-only for crew), `#call-sheets-and-locations`, `#camera-and-lighting`, `#sound-and-art` and `#dailies-and-files`. Only the team owner can create channels, add, change or delete shoot days, edit and publish call sheets, and post in read-only channels. Changing a shoot day's status to `shot` tags Verified Shoot Raves between the team's members. Any member can post messages, manage tasks (edit or delete limited to the owner, the creator and the assignee), upload files and schedule calls.
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -155,6 +158,14 @@ All routes below need team membership. Only the team owner can create channels, 
 | POST | `/calls/:id/ics-link` | Signed 5-minute link to the .ics |
 | GET | `/make/ics/:callId?u&exp&sig` | Download through a signed link, no Bearer header (path is `/make/ics/...`) |
 
+## Crew packages (`/packages`)
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/packages/user/:userId` | A user's published packages |
+| GET | `/packages/mine` | My packages |
+| POST | `/packages` | Publish a tier: `title`, `tier_type` (`crew_only`, `crew_core_kit`, `full_turnkey`), `day_rate`, `shift_hours` (8 or 12), `gear_included`, `deliverables`. One per tier, three at most (400 `PACKAGE_LIMIT`, 409 `DUPLICATE_TIER`) |
+| PATCH, DELETE | `/packages/:id` | Edit, delete (owner only) |
+| POST | `/packages/:id/invite` | Invite the owner to a package, body `{ crew_call_id?, message? }`. Notification `PACKAGE_INVITE`; 20 a day (429, 503 when Redis is down) |
 ## Calendar (`/calendar`)
 | Method | Path | Description |
 |--------|------|-------------|
@@ -182,6 +193,12 @@ Socket.io on the API URL, path `/ws`, access token in the handshake.
 |-------|-----------|-------------|
 | `join_room`, `send_message`, `mark_read`, `typing` | Client to server | 1-on-1 chat |
 | `new_message`, `messages_read`, `message_notification` | Server to client | 1-on-1 chat updates |
-| `join_team`, `leave_team`, `team_send_message` | Client to server | Team chat |
+| `join_team`, `leave_team`, `team_send_message` | Client to server | Team chat (`team_send_message` runs the same slash commands as REST) |
+| `team_ack` | Client to server | Acknowledge a call-sheet card, `{ team_id, message_id }` |
+| `team_ack` | Server to client | `{ team_id, message_id, user_id, ack_count }` |
 | `team_message` | Server to client | New team message |
 | `notification` | Server to client | New notification |
+
+## Notification types added in phase 3
+
+`TEAM_CALLSHEET` (pinned call sheet), `TEAM_GEAR_REQUEST` (push), `PACKAGE_INVITE` (push), `CREW_CALL_EMERGENCY` (push, high priority, Android channel `urgent`).

@@ -160,6 +160,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 | `MINIO_ROOT_USER` | Yes | MinIO admin user. Becomes `S3_ACCESS_KEY_ID` in `backend/.env` |
 | `MINIO_ROOT_PASSWORD` | Yes | MinIO admin password. Becomes `S3_SECRET_ACCESS_KEY` in `backend/.env` |
 | `CORS_ORIGIN`, `S3_BUCKET`, `S3_PUBLIC_BASE_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` | No | Only for the app containers in Compose. Commented out in the example |
+| `BACKEND_HOST_PORT`, `FRONTEND_HOST_PORT` | No | Host ports for the backend and frontend containers. Defaults `4000` and `3000`; set others if those are taken |
 
 **`backend/.env`**
 
@@ -346,10 +347,11 @@ Open the account menu, then **Skills, gear, dates** (`/profile/edit`).
 1. **Craft, home base and location.** Choose your craft and home city. Live location is optional: you can share it and stop sharing it. It is used only for distance matching.
 2. **Skills.** Add skills by type: Technical, Software, Specialty or General.
 3. **Gear.** Add each item with an optional brand and a type.
-4. **Availability and day rate.** Add date windows (From, To), mark each Available, Tentative or Busy, and optionally enter a day rate. Producers match on these dates.
-5. **Photos and video.** Three photo slots (up to 5 MB each) and one video slot of up to 60 seconds. A shorter video is fine. The page refuses a longer video before it uploads. Photos are re-encoded with EXIF and GPS data removed. The video is checked on the server before it goes public.
-6. **Links.** Up to 8 links, each a label and a full `https://` address: IMDb, YouTube, Vimeo, Instagram or any site.
-7. **Interests.** The same list as the picker.
+4. **Availability and day rate.** Add date windows (From, To), mark each Available, Tentative or Busy, and optionally enter a day rate. Producers match on these dates. **Available Today** is a one-tap switch at the top of this section: with it on and your live location shared, an urgent call within 25 km can send you an emergency alert.
+5. **Crew packages.** Publish up to three rate cards, one per tier: **Crew Only**, **Crew + Core Kit** and **Full Turnkey Unit**. Each has a name, a day rate, an 8 or 12 hour shift, the gear included and what you deliver. They show on your public profile, where producers can send you a package invite.
+6. **Photos and video.** Three photo slots (up to 5 MB each) and one video slot of up to 60 seconds. A shorter video is fine. The page refuses a longer video before it uploads. Photos are re-encoded with EXIF and GPS data removed. The video is checked on the server before it goes public.
+7. **Links.** Up to 8 links, each a label and a full `https://` address: IMDb, YouTube, Vimeo, Instagram or any site.
+8. **Interests.** The same list as the picker.
 
 ### 4.3 The feed
 
@@ -376,7 +378,9 @@ Following people and commenting need a verified identity. Open **Verify identity
 
 ### 4.5 Follow people
 
-Open a profile (from the feed, Discover or search) and press **Follow**. It needs a verified identity. Followed people feed the **Following** tab. You can also give a Rave from a profile: one per person.
+Open a profile (from the feed, Discover or search) and press **Follow**. It needs a verified identity. Followed people feed the **Following** tab. You can also give a Rave from a profile: one per person. A profile lists the Raves it received. A Rave between two people who were on the same team for a wrapped shoot day carries a **Verified Shoot** label. Raves given before the day was wrapped get the label when it is wrapped. The label does not change the Rave count or the Shield Check.
+
+**Discover** (`g d`) finds crew near a point. Filter by craft, and by package tier and a maximum day rate to see only crew who published a matching package.
 
 ### 4.6 Post a job
 
@@ -387,9 +391,11 @@ Open a profile (from the feed, Discover or search) and press **Follow**. It need
 
 ### 4.7 Post a crew call, review applicants, form a team
 
-1. Open **Crew calls** (`g c`) and choose **Post a crew call**. Fill in Title, Craft needed, Details, Skills, Gear, Start, Wrap, City, State, Search radius (km) and Day rate in INR (0 leaves it unlisted). The Shield Check and the 10-a-day cap apply as for jobs.
+1. Open **Crew calls** (`g c`) and choose **Post a crew call**. Fill in Title, Craft needed, Details, Skills, gear the crew brings, Start, Wrap, City, State, Search radius (km) and Day rate in INR (0 leaves it unlisted). The Shield Check and the 10-a-day cap apply as for jobs.
+   The brief is optional: project format (Commercial, Feature, Music Video, OTT, Short), 8 or 12 hour shift, overtime terms, perks (travel, food, stay), gear production provides, up to 3 screening questions, and one brief file (moodboard, lookbook or script sides: PDF, PNG, JPEG or WebP up to 15 MB; the phone app attaches images only). The server checks the file's real type from its first bytes.
 2. The call lists matching crew with a match score, based on craft, skills, gear, free dates and radius.
-3. Crew open the call and press apply, then add a day rate and a note. Their applications are under **My applications**.
+3. Crew open the call and press apply, then add a day rate and a note. A call with screening questions asks for an answer to each one; a call without questions applies in one tap. Applications are under **My applications**. The poster sees the answers next to each applicant.
+   **Emergency dispatch.** On an urgent call that starts today or tomorrow and is pinned to a location, the poster sees **Emergency dispatch**. It alerts crew of that craft who switched on Available Today and whose live location is within 25 km, as a high-priority push. Three dispatches a day per poster.
 4. The poster opens the call, reads the applicants and presses **Accept** or **Decline** on each. Crew get a notification either way.
 5. Once at least one person is accepted, press **Form team from accepted crew**. This closes the call and creates a team with a group chat. The poster can add, remove or re-add members. Members can leave.
 6. The team appears under **Teams** (`g t`) and in **Make**.
@@ -398,7 +404,8 @@ Open a profile (from the feed, Discover or search) and press **Follow**. It need
 
 Open **Make** (`g k`), then pick a team. Make is for teams only. Without a team it says "No team to work in yet." Tabs:
 
-- **Channels.** `#general` and `#announcements` exist for every team. Only the owner can post in `#announcements` or create new channels. Type `@Full Name` to mention someone.
+- **Channels.** A new team gets `#general`, `#general-announcements` (read-only for crew), `#call-sheets-and-locations`, `#camera-and-lighting`, `#sound-and-art` and `#dailies-and-files`. Teams made before this change keep `#announcements` under that name and get the four department channels added. Only the owner can post in read-only channels or create new channels. Type `@Full Name` to mention someone.
+- **Slash commands.** `/callsheet 06:30 Film City Gate 2 @19.1663,72.8526` (owner) pins a call-time card with a map link; crew tap **Got it** and the owner sees `n of m` acknowledged. `/wrap` (owner) marks today's shoot day shot, which also gives Verified Shoot labels to Raves between team members. `/gear 2 C-stands` (any member, 10 a day) sends an urgent kit request to the team.
 - **Tasks.** A board with To do, Doing, Blocked and Done. Any member can add tasks. Only the owner, the person who made the task and its assignee can change or delete it.
 - **Schedule.** Shoot days. Only the owner adds or changes them.
 - **Call sheets.** The owner writes a call sheet for a shoot day: general call time, scenes, crew call times, nearest hospital, emergency contact, weather and notes. **Members see it only after the owner publishes it.** Save keeps a draft.
@@ -408,7 +415,7 @@ Open **Make** (`g k`), then pick a team. Make is for teams only. Without a team 
 ### 4.9 Messages and notifications
 
 - **Messages** (`g m`) lists one-to-one chats started from job pitches. Team chat is inside the team.
-- **Notifications** (bell, or `n`) lists crew call, team, Make, follower and comment events. Mark one or all as read. Crew call and team events have their own types so they never mix with Raves or comments.
+- **Notifications** (bell, or `n`) lists crew call, team, Make, follower, comment, package invite and emergency dispatch events. Mark one or all as read. Each feature has its own notification type, so they never mix with Raves or comments.
 
 ### 4.10 Themes
 
@@ -449,7 +456,7 @@ None of these are needed to run Konnect. **None has been verified against the re
 |-------------|----------|-------|
 | **HyperVerge identity check** (not verified) | `IDENTITY_PROVIDER=hyperverge`, `HYPERVERGE_WORKFLOW_LINK`, `HYPERVERGE_WEBHOOK_SECRET`, `HYPERVERGE_SIGNATURE_HEADER` (default `x-hyperverge-signature`) | Create a hosted workflow in your HyperVerge dashboard and put its https link in `HYPERVERGE_WORKFLOW_LINK`. Konnect appends `?transactionId=<id>`. Point the vendor's webhook at `POST /api/v1/verification/webhook/hyperverge`. The server checks an HMAC-SHA256 signature with the shared secret and answers 503 without it. In production `IDENTITY_PROVIDER` is required and the stub refuses to start |
 | **Google Calendar sync** (not verified) | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`, `CALENDAR_TOKEN_ENC_KEY` | In Google Cloud, enable the Calendar API and create a Web application OAuth client. Set the redirect URI to `http://localhost:4000/api/v1/calendar/google/callback` (or your API host) and use the same value in `GOOGLE_OAUTH_REDIRECT_URI`. Request the `calendar.events` scope. It is a sensitive scope, so until Google verifies the app only listed **test users** can connect: add yours on the OAuth consent screen. Generate the key with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Without the key, connect answers 503. Without any of these, Settings says Calendar is not set up. The .ics download and the Add to Google Calendar link still work |
-| **AWS S3** instead of MinIO (not verified) | `S3_ENDPOINT` (empty), `S3_REGION`, `S3_BUCKET`, `S3_PRIVATE_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_BASE_URL` | Create two buckets. The public one needs a policy that allows anonymous read. The private one must not. `S3_PUBLIC_BASE_URL` is the public URL of the first bucket. Allow browser PUT uploads (CORS) on both buckets for video and file uploads. Cloudinary is not implemented |
+| **AWS S3** instead of MinIO (not verified) | `S3_ENDPOINT` (empty), `S3_REGION`, `S3_BUCKET`, `S3_PRIVATE_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_BASE_URL` | Create two buckets. The public one needs a policy that allows anonymous read. The private one must not. `S3_PUBLIC_BASE_URL` is the public URL of the first bucket. Allow browser POST and GET (CORS) from your web and Expo origins on both buckets for video, brief and file uploads. Cloudinary is not implemented |
 | **Expo push** (not verified) | `EXPO_PUBLIC_EAS_PROJECT_ID` in `mobile/.env`, optional `EXPO_ACCESS_TOKEN` in `backend/.env` | Create an EAS project (`npx eas init` in `mobile/`), put its id in `mobile/.env` and restart Expo. Test on a physical device. The app posts its Expo push token to the backend on login |
 
 ---
@@ -460,7 +467,7 @@ Backend tests need the Compose Postgres and Redis running and `backend/.env` fil
 
 ```
 npm test --prefix backend                  # vitest: Shield Check, matching, auth, rate limits, sockets, feed, media, Make, demo parity
-npm run smoke --prefix backend             # 28 steps against a running API on :4000
+npm run smoke --prefix backend             # 33 steps against a running API on :4000 (BASE_URL=... for another port)
 npm run check:contrast --prefix frontend   # WCAG AA for every text and control colour pair in design/tokens.json
 npm run check:theme --prefix mobile        # no static colours or stray hex in mobile code
 ```
@@ -489,7 +496,7 @@ bash: replace `;` with `&&` or run one line at a time.
 
 **Windows note.** On some Windows machines vitest workers exit with code `0xC0000409`. Files that crash pass when run alone, for example `npx vitest run test/feed.test.ts` from `backend/`. **CI on Linux is the reference result.**
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on pushes to `demo1` and `dec12`. It has four jobs:
+GitHub Actions (`.github/workflows/ci.yml`) runs on pushes to `demo1`, `dec12` and `phase3-briefs-workspaces`. It has four jobs:
 
 - Backend: type check, build, migrate twice (the second run must skip everything), seed, tests, API start and the smoke script, with real Postgres, Redis and MinIO.
 - Frontend: contrast check, type check, `next build`.
@@ -570,7 +577,7 @@ konnect/
 └── .github/workflows/ci.yml
 ```
 
-Tech: Next.js 14, Expo SDK 51 (React Native 0.74), Node.js 20, Express, TypeScript, zod, PostgreSQL 16 with PostGIS, Redis 7, Socket.io (path `/ws`), JWT access tokens with rotating refresh tokens, S3 API storage, Expo Push API, vitest, Playwright.
+Tech: Next.js 15, Expo SDK 58 (React Native 0.88, React 19), Node.js 22 in CI and containers, Express, TypeScript, zod, PostgreSQL 16 with PostGIS, Redis 7, Socket.io (path `/ws`), JWT access tokens with rotating refresh tokens, S3 API storage, Expo Push API, vitest, Playwright.
 
 ---
 
@@ -591,10 +598,13 @@ Health check: `GET /health`.
 - **Storage.** Uploads were tested against MinIO only, not AWS S3. Cloudinary is not implemented.
 - **HyperVerge.** The adapter has not run against a live sandbox. Only the stub was used.
 - **Google Calendar.** Sync has not run against Google. It is covered by tests with a mocked Google. The .ics download and the Add to Google Calendar link work without it.
-- **Docker.** A full `docker compose up` of the backend and frontend containers was not exercised. Use the host path in section 2.
+- **Docker.** `docker compose up -d --build backend frontend` was run once on host ports 4100 and 3100 with healthchecks and the smoke script passing. The backend container does not hot-reload from a Windows bind mount; restart it after code changes.
 - **Live location.** The live-location pin on a device is not exercised.
 - **Orange-share check.** `orange-share.spec.ts` covers Feed, Jobs, Crew calls, Profile and Teams. Make, Settings, Verify and Discover are not measured.
-- **Deferred.** Email verification and checks against fake accounts giving Raves. Paid-tier feed boost (off; the demo has a labelled preview only). Breaking dependency upgrades: Next.js (advisories), Expo SDK, zod 4, uuid. See `npm audit`.
+- **Deferred.** Email verification and checks against fake accounts giving Raves (the Verified Shoot label separates Raves earned on a wrapped shoot, but unverified Raves still count). Paid-tier feed boost (off; the demo has a labelled preview only). Remaining moderate advisories: backend `uuid`, mobile `minimatch` via Expo. See `npm audit`.
+- **Push on Android Expo Go.** Expo Go on SDK 53 and later has no remote push on Android. Android push needs a development build (EAS); iOS Expo Go still receives it.
+- **Package invites.** Invites are stored and notified, but there is no accept or decline screen yet.
+- **Emergency dispatch in demo mode.** The demo has no coordinates, so it alerts crew of the right craft who are Available Today and shared a live location in that session, without a distance check.
 - **Windows tests.** vitest workers sometimes crash on Windows. Linux CI is the reference.
 - Web `refreshUser` clears tokens on any error, so a network drop logs the user out.
 
