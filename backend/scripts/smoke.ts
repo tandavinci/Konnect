@@ -448,7 +448,28 @@ async function main() {
     expectStatus(await call('POST', `/packages/${pkg.body.data.id}/invite`, poster.token, { message: 'Two days' }), 201, 'invite');
     expectStatus(await call('DELETE', `/packages/${pkg.body.data.id}`, applicant.token), 200, 'delete package');
   });
-  console.log(`\nSmoke test passed (${stepNo} steps).`);
+  await step('verified shoot rave and emergency dispatch', async () => {
+    const raves = await call('GET', `/raves/user/${poster.id}`, applicant.token);
+    expectStatus(raves, 200, 'rave list');
+    const rows = (raves.body.data.data ?? raves.body.data) as { verified_shoot?: boolean }[];
+    if (rows.length > 0 && typeof rows[0].verified_shoot !== 'boolean') throw new Error('rave rows carry no verified_shoot flag');
+    const on = await call('PUT', '/crew-calls/profile/availability/today', applicant.token, { available: true });
+    expectStatus(on, 200, 'available today on');
+    if (on.body.data.available_today !== true) throw new Error('available_today not true');
+    const today = new Date().toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+    const urgent = await call('POST', '/crew-calls', poster.token, {
+      title: 'Smoke emergency', target_craft_id: craftId, start_date: today, end_date: tomorrow,
+      latitude: 19.076, longitude: 72.8777, urgency: 'urgent',
+    });
+    expectStatus(urgent, 201, 'urgent call');
+    const dispatched = await call('POST', `/crew-calls/${urgent.body.data.id}/dispatch`, poster.token, {});
+    expectStatus(dispatched, 200, 'dispatch');
+    if (dispatched.body.data.radius_km !== 25 || typeof dispatched.body.data.notified !== 'number') throw new Error('dispatch answer has the wrong shape');
+    expectStatus(await call('POST', `/crew-calls/${urgent.body.data.id}/dispatch`, applicant.token, {}), 403, 'dispatch by non-poster');
+    expectStatus(await call('POST', `/crew-calls/${callId}/dispatch`, poster.token, {}), 400, 'dispatch of a normal call');
+    expectStatus(await call('PUT', '/crew-calls/profile/availability/today', applicant.token, { available: false }), 200, 'available today off');
+  });  console.log(`\nSmoke test passed (${stepNo} steps).`);
 }
 
 main().catch((err) => {
