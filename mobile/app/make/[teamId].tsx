@@ -59,6 +59,7 @@ export default function MakeTeamScreen() {
   if (!team || !user) return <View style={styles.container}>{header}<SkeletonRows count={4} /></View>;
 
   const common = { teamId: teamId!, userId: user.id, ownerId: team.owner_id, tick };
+  const crewCount = team.members.length;
   return (
     <View style={styles.container}>
       {header}
@@ -72,7 +73,7 @@ export default function MakeTeamScreen() {
         </ScrollView>
       </View>
       <View style={{ flex: 1 }}>
-        {tab === 'channels' && <ChannelsPanel {...common} />}
+        {tab === 'channels' && <ChannelsPanel {...common} crewCount={crewCount} />}
         {tab === 'tasks' && <TasksPanel {...common} />}
         {tab === 'schedule' && <SchedulePanel teamId={common.teamId} tick={tick} />}
         {tab === 'sheets' && <SheetsPanel teamId={common.teamId} tick={tick} />}

@@ -211,9 +211,16 @@ export interface TeamMessage {
   message_type: string;
   channel_id?: string | null;
   created_at: string;
+  card?: { call_time?: string; place?: string; latitude?: number | null; longitude?: number | null; shoot_date?: string; text?: string } | null;
+  pinned_at?: string | null;
+  ack_count?: number;
+  acked_by_me?: boolean;
 }
 
-export interface MakeChannel { id: string; team_id: string; slug: string; name: string; kind: 'general' | 'announcements' | 'custom'; unread_count: number }
+export interface MakeChannel {
+  id: string; team_id: string; slug: string; name: string; kind: 'general' | 'announcements' | 'department' | 'custom';
+  is_readonly: boolean; allowed_departments: string[]; unread_count: number;
+}
 export type TaskStatus = 'todo' | 'doing' | 'blocked' | 'done';
 export interface MakeTask {
   id: string; team_id: string; title: string; description: string | null; status: TaskStatus; priority: 'low' | 'normal' | 'high';
@@ -718,6 +725,7 @@ class ApiClient {
   // Make
   private make(teamId: string, path: string) { return `/make/teams/${teamId}${path}`; }
   async makeChannels(teamId: string) { return this.request<MakeChannel[]>(this.make(teamId, '/channels')); }
+  async makeAck(teamId: string, messageId: string) { return this.request<{ message_id: string; acked: boolean; ack_count: number }>(`/teams/${teamId}/messages/${messageId}/ack`, { method: 'POST' }); }
   async makeMarkRead(teamId: string, channelId: string) { return this.request(this.make(teamId, `/channels/${channelId}/read`), { method: 'POST' }); }
   async makeMessages(teamId: string, channelId: string) { return this.request<TeamMessage[]>(this.make(teamId, '/messages'), { params: { channel_id: channelId, limit: '100' } }); }
   async makeSend(teamId: string, channelId: string, text: string) {

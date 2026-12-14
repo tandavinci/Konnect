@@ -9,8 +9,9 @@ import { EmptyState } from '../EmptyState';
 import { ErrorState, errorText } from '../ErrorState';
 import { MessageBubble } from '../MessageBubble';
 import { MessageInputBar } from '../MessageInputBar';
+import { CARD_TYPES, SetCard } from './SetCard';
 
-export function ChannelsPanel({ teamId, userId, ownerId, tick }: { teamId: string; userId: string; ownerId: string; tick: number }) {
+export function ChannelsPanel({ teamId, userId, ownerId, tick, crewCount }: { teamId: string; userId: string; ownerId: string; tick: number; crewCount: number }) {
   const styles = useStyles();
   const [channels, setChannels] = useState<MakeChannel[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,19 +41,22 @@ export function ChannelsPanel({ teamId, userId, ownerId, tick }: { teamId: strin
           </TouchableOpacity>
         ))}
       </ScrollView>
-      {current ? <Thread key={current.id} teamId={teamId} userId={userId} ownerId={ownerId} channel={current} onRead={load} /> : null}
+      {current ? <Thread key={current.id} teamId={teamId} userId={userId} ownerId={ownerId} crewCount={crewCount} channel={current} onRead={load} /> : null}
     </View>
   );
 }
 
-function Thread({ teamId, userId, ownerId, channel, onRead }: { teamId: string; userId: string; ownerId: string; channel: MakeChannel; onRead: () => void }) {
+function Thread({ teamId, userId, ownerId, crewCount, channel, onRead }: { teamId: string; userId: string; ownerId: string; crewCount: number; channel: MakeChannel; onRead: () => void }) {
   const styles = useStyles();
   const [messages, setMessages] = useState<TeamMessage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [sendError, setSendError] = useState<string | null>(null);
   const listRef = useRef<FlatList>(null);
-  const canPost = channel.kind !== 'announcements' || ownerId === userId;
+  const canPost = !(channel.kind === 'announcements' || channel.is_readonly) || ownerId === userId;
+  const [ackBusy, setAckBusy] = useState('');
+  const [ackError, setAckError] = useState<string | null>(null);
+  const pinned = (messages || []).filter((m) => m.pinned_at && m.message_type === 'callsheet_card').slice(-1)[0];
 
   const load = useCallback(async () => {
     try {
@@ -71,12 +75,29 @@ function Thread({ teamId, userId, ownerId, channel, onRead }: { teamId: string; 
       if (msg.team_id !== teamId || msg.channel_id !== channel.id) return;
       setMessages((prev) => (prev && !prev.some((m) => m.id === msg.id) ? [...prev, msg] : prev));
     };
+    const onAck = (e: { team_id: string; message_id: string; user_id: string; ack_count: number }) => {
+      if (e.team_id !== teamId) return;
+      setMessages((prev) => prev && prev.map((m) => (m.id === e.message_id ? { ...m, ack_count: e.ack_count, acked_by_me: m.acked_by_me || e.user_id === userId } : m)));
+    };
     const unsubscribe = subscribeSocket((socket) => {
-      if (held) { held.off('team_message', onMessage); held = null; }
-      if (socket) { socket.on('team_message', onMessage); held = socket; }
+      if (held) { held.off('team_message', onMessage); held.off('team_ack', onAck); held = null; }
+      if (socket) { socket.on('team_message', onMessage); socket.on('team_ack', onAck); held = socket; }
     });
-    return () => { unsubscribe(); if (held) held.off('team_message', onMessage); };
+    return () => { unsubscribe(); if (held) { held.off('team_message', onMessage); held.off('team_ack', onAck); } };
   }, [teamId, channel.id]);
+
+  async function ack(messageId: string) {
+    setAckBusy(messageId);
+    setAckError(null);
+    try {
+      const r = await api.makeAck(teamId, messageId);
+      setMessages((prev) => prev && prev.map((m) => (m.id === messageId ? { ...m, ack_count: r.ack_count, acked_by_me: true } : m)));
+    } catch {
+      setAckError("Couldn't save that. Try again.");
+    } finally {
+      setAckBusy('');
+    }
+  }
 
   async function send() {
     const text = draft.trim();
@@ -95,6 +116,12 @@ function Thread({ teamId, userId, ownerId, channel, onRead }: { teamId: string; 
   if (!messages) return <SkeletonRows count={4} />;
   return (
     <View style={{ flex: 1 }}>
+      {pinned ? (
+        <View style={styles.pinned} accessibilityLabel="Pinned call sheet">
+          <Text style={styles.pinnedText}>Pinned: {pinned.card?.call_time}  {pinned.card?.place}  ({pinned.ack_count || 0} of {crewCount} confirmed)</Text>
+        </View>
+      ) : null}
+      {ackError ? <Text style={styles.readOnly}>{ackError}</Text> : null}
       <FlatList
         ref={listRef}
         data={messages}
@@ -102,18 +129,20 @@ function Thread({ teamId, userId, ownerId, channel, onRead }: { teamId: string; 
         contentContainerStyle={styles.list}
         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
         renderItem={({ item }) =>
-          item.message_type === 'system' ? (
+          CARD_TYPES.includes(item.message_type) ? (
+            <SetCard msg={item} crewCount={crewCount} busy={ackBusy === item.id} onAck={ack} />
+          ) : item.message_type === 'system' ? (
             <View style={styles.system}><Text style={styles.systemText}>{item.message_text}</Text></View>
           ) : (
             <MessageBubble text={item.message_text} time={item.created_at} isOwn={item.sender_id === userId} senderName={item.sender_name} />
           )
         }
-        ListEmptyComponent={<EmptyState title="Nothing here yet" help={channel.kind === 'announcements' ? 'Only the owner posts here. Call times and schedule changes go in this channel.' : 'Post call times, locations and who brings what. Mention someone with @Full Name.'} />}
+        ListEmptyComponent={<EmptyState title="Nothing here yet" help={channel.kind === 'announcements' ? 'Only the owner posts here. Call times and schedule changes go in this channel.' : ownerId === userId ? 'Post the call time with /callsheet 06:30 Place, close the day with /wrap, or ask for kit with /gear.' : 'Ask for kit with /gear, or mention someone with @Full Name.'} />}
       />
       {canPost ? (
-        <MessageInputBar value={draft} onChange={setDraft} onSend={send} placeholder={`Message #${channel.name}`} error={sendError} />
+        <MessageInputBar value={draft} onChange={setDraft} onSend={send} placeholder={ownerId === userId ? `Message #${channel.name}, /callsheet, /wrap, /gear` : `Message #${channel.name}, or /gear`} error={sendError} />
       ) : (
-        <Text style={styles.readOnly}>Only the team owner can post in #announcements.</Text>
+        <Text style={styles.readOnly}>Only the team owner can post in #{channel.name}.</Text>
       )}
     </View>
   );
@@ -126,6 +155,8 @@ const useStyles = makeStyles((c) => ({
   chipText: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: c.text },
   chipTextOn: { color: c.bg },
   list: { padding: Spacing.lg, paddingBottom: Spacing.sm },
+  pinned: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderBottomWidth: 1, borderBottomColor: c.border },
+  pinnedText: { fontFamily: Fonts.uiMedium, fontSize: FontSize.sm, color: c.text },
   system: { alignItems: 'center', marginVertical: Spacing.sm },
   systemText: { fontFamily: Fonts.ui, fontSize: FontSize.xs, color: c.textMuted },
   readOnly: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, padding: Spacing.lg, borderTopWidth: 1, borderTopColor: c.border },
