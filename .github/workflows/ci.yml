@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dec12, demo1, 'feat/**']
+    branches: [main, dec12, demo1, phase3-briefs-workspaces, 'feat/**']
   pull_request:
 
 permissions:
