@@ -4,6 +4,7 @@ import { AppError } from '../middleware/errorHandler';
 import { PaginationParams } from '../utils/pagination';
 import { requireActiveMember } from '../middleware/teamMember';
 import { notificationService } from './notification.service';
+import { raveService } from './rave.service';
 import { createDefaultChannels, emitMakeEvent, resolveChannel } from './make-channels';
 import { consumeDaily } from '../middleware/redisRateLimit';
 
@@ -318,6 +319,7 @@ export class TeamService {
       row = created.rows[0];
     }
     emitMakeEvent(teamId, 'shoot_day', row.id);
+    await raveService.tagVerifiedShootForTeam(teamId);
     return { shoot_day_id: row.id, shoot_date: row.shoot_date };
   }
 

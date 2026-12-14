@@ -18,9 +18,16 @@ export class RaveService {
 
     try {
       const result = await query(
-        `INSERT INTO raves_log (giver_id, receiver_id, context)
-         VALUES ($1, $2, $3)
-         RETURNING id, giver_id, receiver_id, context, created_at`,
+        `WITH shared AS (
+           SELECT g.team_id FROM team_members g
+           JOIN team_members rc ON rc.team_id = g.team_id AND rc.user_id = $2 AND rc.status = 'active'
+           WHERE g.user_id = $1 AND g.status = 'active'
+             AND EXISTS (SELECT 1 FROM make_shoot_days d WHERE d.team_id = g.team_id AND d.status = 'shot')
+           LIMIT 1
+         )
+         INSERT INTO raves_log (giver_id, receiver_id, context, verified_shoot, verified_shoot_team_id)
+         VALUES ($1, $2, $3, EXISTS (SELECT 1 FROM shared), (SELECT team_id FROM shared))
+         RETURNING id, giver_id, receiver_id, context, verified_shoot, created_at`,
         [giverId, receiverId, context]
       );
 
@@ -40,6 +47,24 @@ export class RaveService {
         throw new AppError(404, 'We couldn\'t find that person.', 'USER_NOT_FOUND');
       }
       throw err;
+    }
+  }
+
+  /**
+   * Tag existing Raves between active members of a team as Verified Shoot.
+   * Call when a shoot day of that team becomes 'shot'. Never throws.
+   */
+  async tagVerifiedShootForTeam(teamId: string): Promise<void> {
+    try {
+      await query(
+        `UPDATE raves_log r SET verified_shoot = true, verified_shoot_team_id = $1
+         WHERE r.verified_shoot = false
+           AND EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = $1 AND m.user_id = r.giver_id AND m.status = 'active')
+           AND EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = $1 AND m.user_id = r.receiver_id AND m.status = 'active')`,
+        [teamId]
+      );
+    } catch (err: any) {
+      console.error('Verified Shoot tagging failed:', err.message);
     }
   }
 
@@ -73,7 +98,7 @@ export class RaveService {
     }
 
     const ravesResult = await query(
-      `SELECT r.id, r.giver_id, r.context, r.created_at,
+      `SELECT r.id, r.giver_id, r.context, r.verified_shoot, r.created_at,
               u.full_name AS giver_name,
               up.headshot_url AS giver_headshot,
               ct.craft_name AS giver_craft
@@ -195,3 +220,4 @@ export class RaveService {
 }
 
 export const raveService = new RaveService();
+

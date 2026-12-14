@@ -13,6 +13,9 @@ import { v4 as uuidv4 } from 'uuid';
 const CREW_CALLS_PER_DAY_FREE = 10;
 // Brief attachment uploads per user per day (Redis, fails closed).
 const BRIEF_UPLOADS_PER_DAY = 20;
+// Emergency dispatches per poster per day (Redis, fails closed) and the fixed dispatch radius.
+const EMERGENCY_DISPATCHES_PER_DAY = 3;
+export const EMERGENCY_RADIUS_KM = 25;
 
 /** Screening questions get stable ids q1..q3 by position. Answers store the id and the question text. */
 function withQuestionIds(questions?: { text: string }[]) {
@@ -573,6 +576,93 @@ export class CrewCallService {
     return result.rows[0];
   }
 
+  /**
+   * Available Today toggle. On writes a one-day 'available' row marked available_today;
+   * off removes that marker. Returns the live state (any 'available' row covering today).
+   */
+  async setAvailableToday(userId: string, available: boolean) {
+    if (available) {
+      await query(`DELETE FROM user_availability WHERE user_id = $1 AND notes = 'available_today'`, [userId]);
+      await query(
+        `INSERT INTO user_availability (user_id, available_from, available_to, status, notes)
+         VALUES ($1, CURRENT_DATE, CURRENT_DATE, 'available', 'available_today')`,
+        [userId]
+      );
+    } else {
+      await query(`DELETE FROM user_availability WHERE user_id = $1 AND notes = 'available_today'`, [userId]);
+    }
+    const r = await query(
+      `SELECT EXISTS (SELECT 1 FROM user_availability WHERE user_id = $1 AND status = 'available'
+         AND available_from <= CURRENT_DATE AND available_to >= CURRENT_DATE) AS available_today`,
+      [userId]
+    );
+    return { available_today: r.rows[0].available_today as boolean };
+  }
+
+  /**
+   * Next-24h emergency dispatch. Poster only, urgent calls that start today or tomorrow, call needs a map point.
+   * Targets matching-craft users who are Available Today with live coordinates within 25 km.
+   */
+  async dispatchEmergency(userId: string, crewCallId: string) {
+    const callResult = await query(
+      `SELECT poster_id, title, status, urgency, target_craft_id, start_date,
+              ST_X(location_coordinates::geometry) AS lng, ST_Y(location_coordinates::geometry) AS lat
+       FROM crew_calls WHERE id = $1`,
+      [crewCallId]
+    );
+    if (callResult.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
+    const call = callResult.rows[0];
+    if (call.poster_id !== userId) {
+      throw new AppError(403, 'Only the person who posted this call can dispatch it.', 'FORBIDDEN');
+    }
+    if (call.status !== 'OPEN') throw new AppError(400, 'This call is closed.', 'CALL_CLOSED');
+    if (call.urgency !== 'urgent') {
+      throw new AppError(400, 'Emergency dispatch is only for calls marked urgent.', 'NOT_URGENT');
+    }
+    const soon = await query(
+      `SELECT ($1::date BETWEEN CURRENT_DATE AND CURRENT_DATE + 1) AS ok`,
+      [call.start_date]
+    );
+    if (!soon.rows[0].ok) {
+      throw new AppError(400, 'Emergency dispatch is for calls starting within the next 24 hours.', 'NOT_WITHIN_24H');
+    }
+    if (call.lng == null || call.lat == null) {
+      throw new AppError(400, 'Add a map location to this call so we know who is within 25 km.', 'NO_LOCATION');
+    }
+    await consumeDaily(
+      'emergency_dispatch',
+      userId,
+      EMERGENCY_DISPATCHES_PER_DAY,
+      `You've sent ${EMERGENCY_DISPATCHES_PER_DAY} emergency dispatches today. Try again tomorrow.`
+    );
+    const targets = await query(
+      `SELECT u.id, ct.craft_name
+       FROM users u
+       JOIN user_profiles up ON up.user_id = u.id
+       JOIN user_locations ul ON ul.user_id = u.id
+       LEFT JOIN crafts_taxonomy ct ON ct.id = up.primary_craft_id
+       WHERE u.id <> $1
+         AND up.primary_craft_id = $2
+         AND ul.live_coordinates IS NOT NULL
+         AND ST_DWithin(ul.live_coordinates, ST_SetSRID(ST_MakePoint($3::float8, $4::float8), 4326)::geography, $5::float8)
+         AND EXISTS (
+           SELECT 1 FROM user_availability ua
+           WHERE ua.user_id = u.id AND ua.status = 'available'
+             AND ua.available_from <= CURRENT_DATE AND ua.available_to >= CURRENT_DATE
+         )`,
+      [userId, call.target_craft_id, call.lng, call.lat, EMERGENCY_RADIUS_KM * 1000]
+    );
+    for (const t of targets.rows) {
+      await notificationService.create({
+        userId: t.id,
+        type: 'CREW_CALL_EMERGENCY',
+        title: `Urgent: ${t.craft_name || 'crew'} needed within 24 hours`,
+        body: `"${call.title}" is within ${EMERGENCY_RADIUS_KM} km of you. Open it to apply with one tap.`,
+        data: { crewCallId, crew_call_id: crewCallId, type: 'CREW_CALL_EMERGENCY' },
+      });
+    }
+    return { notified: targets.rows.length, radius_km: EMERGENCY_RADIUS_KM };
+  }
   async getUserAvailability(userId: string) {
     const result = await query(
       `SELECT * FROM user_availability WHERE user_id = $1 AND available_to >= CURRENT_DATE ORDER BY available_from`,

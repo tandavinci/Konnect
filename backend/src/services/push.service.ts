@@ -6,6 +6,8 @@ export interface PushPayload {
   /** Delivered to the app. Clients route taps on data.type. */
   data: Record<string, any>;
   notificationId?: string;
+  /** Emergency dispatch: high priority on its own Android channel. */
+  urgent?: boolean;
 }
 
 interface ExpoTicket {
@@ -65,7 +67,7 @@ export class PushService {
       body: payload.body,
       sound: 'default',
       priority: 'high',
-      channelId: 'default',
+      channelId: payload.urgent ? 'urgent' : 'default',
       data: { ...payload.data, notification_id: payload.notificationId },
     }));
 

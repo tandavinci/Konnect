@@ -15,6 +15,8 @@ export const addEquipmentSchema = z.object({
   owns: z.boolean().optional(),
 });
 
+export const availableTodaySchema = z.object({ available: z.boolean() });
+
 export const setAvailabilitySchema = z
   .object({
     available_from: isoDate,

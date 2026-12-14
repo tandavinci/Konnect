@@ -18,6 +18,7 @@ import {
   addSkillSchema,
   addEquipmentSchema,
   setAvailabilitySchema,
+  availableTodaySchema,
   skillIdParamsSchema,
   equipmentIdParamsSchema,
   availabilityIdParamsSchema,
@@ -121,6 +122,25 @@ router.post('/profile/availability', authenticate, validate(setAvailabilitySchem
   } catch (err) { next(err); }
 });
 
+/**
+ * PUT /api/v1/crew-calls/profile/availability/today
+ * Toggle Available Today. Body: { available: boolean }
+ */
+router.put('/profile/availability/today', authenticate, validate(availableTodaySchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    return success(res, await crewCallService.setAvailableToday(req.user!.userId, req.body.available));
+  } catch (err) { next(err); }
+});
+
+/**
+ * POST /api/v1/crew-calls/:id/dispatch
+ * Emergency dispatch of an urgent call starting within 24 h to Available Today crew within 25 km. Poster only.
+ */
+router.post('/:id/dispatch', authenticate, validate(uuidIdParamsSchema, 'params'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    return success(res, await crewCallService.dispatchEmergency(req.user!.userId, req.params.id));
+  } catch (err) { next(err); }
+});
 /**
  * GET /api/v1/crew-calls/profile/availability
  * Get current user's availability.

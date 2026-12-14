@@ -14,6 +14,7 @@ import {
 import { emitMakeEvent, resolveChannel } from './make-channels';
 import { calendarService } from './calendar.service';
 import { notificationService } from './notification.service';
+import { raveService } from './rave.service';
 import { teamService } from './team.service';
 
 const TASK_COLS = `t.id, t.team_id, t.channel_id, t.title, t.description, t.status, t.priority, t.assignee_id,
@@ -274,6 +275,7 @@ export class MakeService {
     await query(`UPDATE make_shoot_days SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1 AND team_id = $2`, [id, teamId, ...values]);
     const day = await this.getDay(teamId, id);
     emitMakeEvent(teamId, 'shoot_day', id);
+    if (day.status === 'shot' && (before as any).status !== 'shot') await raveService.tagVerifiedShootForTeam(teamId);
     const moved = ['shoot_date', 'call_time', 'location_name', 'address', 'status'].some(
       (k) => patch[k] !== undefined && (before as any)[k] !== (day as any)[k]
     );

@@ -32,7 +32,8 @@ export type NotificationType =
   | 'MAKE_MENTION'           // someone @mentioned you in a channel
   | 'TEAM_CALLSHEET'         // the owner pinned a call-sheet card
   | 'TEAM_GEAR_REQUEST'      // someone broadcast an urgent kit need
-  | 'PACKAGE_INVITE';        // a producer invited you to one of your crew packages
+  | 'PACKAGE_INVITE'         // a producer invited you to one of your crew packages
+  | 'CREW_CALL_EMERGENCY';    // urgent next-24h dispatch to Available Today crew within 25 km
 
 // Types that also go out as an Expo push so closed apps get the alert.
 const PUSH_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
@@ -52,6 +53,7 @@ const PUSH_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
   'MAKE_MENTION',
   'TEAM_GEAR_REQUEST',
   'PACKAGE_INVITE',
+  'CREW_CALL_EMERGENCY',
 ]);
 
 interface CreateNotificationParams {
@@ -92,6 +94,7 @@ export class NotificationService {
         title,
         body,
         notificationId: notification.id,
+        urgent: type === 'CREW_CALL_EMERGENCY',
         data: { ...(data || {}), type },
       });
     }
