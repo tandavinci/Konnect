@@ -113,6 +113,8 @@ export default function CrewCallsPage() {
                 <span>{shortDate(c.start_date)} to {shortDate(c.end_date)}</span>
                 {c.location_city && <span>{c.location_city}</span>}
                 {c.day_rate && <span>{c.day_rate}/day</span>}
+                {c.shift_hours && <span className="badge">{c.shift_hours}h day</span>}
+                {c.project_type && <span className="badge">{c.project_type}</span>}
                 <span>{Number(c.application_count || 0)} applications</span>
               </p>
               {c.required_skills?.length > 0 && (

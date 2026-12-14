@@ -11,6 +11,7 @@ import EmptyState from '@/components/EmptyState';
 import RequireAuth from '@/components/RequireAuth';
 import CrewCallForm from '@/components/CrewCallForm';
 import { useCrafts } from '@/components/CraftSelect';
+import { useToast } from '@/components/Toast';
 
 export default function EditCrewCallPage() {
   return (
@@ -25,6 +26,7 @@ function EditCrewCall() {
   const router = useRouter();
   const { user } = useAuth();
   const crafts = useCrafts();
+  const toast = useToast();
   const [call, setCall] = useState<CrewCall | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -42,8 +44,15 @@ function EditCrewCall() {
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
-  async function submit(input: CrewCallInput) {
+  async function submit(input: CrewCallInput, briefFile: File | null) {
     await api.updateCrewCall(id, input);
+    if (briefFile) {
+      try {
+        await api.uploadCrewCallBrief(id, briefFile);
+      } catch (err) {
+        toast(errorText(err, "Saved, but the brief file didn't attach. Try the upload again."));
+      }
+    }
     router.push(`/crewcalls/${id}`);
   }
 

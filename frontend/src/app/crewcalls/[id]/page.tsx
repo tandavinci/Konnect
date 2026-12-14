@@ -13,6 +13,7 @@ import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
 import ConfirmDialog from '@/components/ConfirmDialog';
 
+const PERK_LABEL: Record<string, string> = { travel: 'Travel covered', food: 'Food on set', stay: 'Stay provided' };
 export default function CrewCallDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -32,6 +33,8 @@ export default function CrewCallDetailPage() {
   const [note, setNote] = useState('');
   const [applyError, setApplyError] = useState('');
   const [applying, setApplying] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [briefBusy, setBriefBusy] = useState(false);
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -76,9 +79,17 @@ export default function CrewCallDetailPage() {
   async function apply(e: React.FormEvent) {
     e.preventDefault();
     setApplyError('');
+    const questions = call?.screening_questions || [];
+    if (questions.some((q) => !(answers[q.id] || '').trim())) {
+      setApplyError('Answer every question before you send.');
+      return;
+    }
     setApplying(true);
     try {
-      const created = await api.applyToCrewCall(id, dayRate.trim() || undefined, note.trim() || undefined);
+      const created = await api.applyToCrewCall(
+        id, dayRate.trim() || undefined, note.trim() || undefined,
+        questions.length ? questions.map((q) => ({ question_id: q.id, answer: answers[q.id].trim() })) : undefined,
+      );
       track('apply', 'crew_call', id);
       setMyApp(created);
       setShowApply(false);
@@ -90,6 +101,17 @@ export default function CrewCallDetailPage() {
     }
   }
 
+  async function openBrief() {
+    setBriefBusy(true);
+    try {
+      const file = await api.crewCallBriefUrl(id);
+      window.open(file.url, '_blank', 'noopener');
+    } catch (err) {
+      toast(errorText(err, "Couldn't open the brief file. Try again."));
+    } finally {
+      setBriefBusy(false);
+    }
+  }
   async function respond(app: CrewCallApplication, accept: boolean) {
     setBusyId(app.id);
     try {
@@ -158,6 +180,8 @@ export default function CrewCallDetailPage() {
         <p className="meta" style={{ marginBottom: '6px' }}>
           <span style={{ color: 'var(--primary)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{call.target_craft}</span>
           {call.urgency === 'urgent' && <span style={{ color: 'var(--error)', fontWeight: 600 }}>URGENT</span>}
+          {call.shift_hours && <span className="badge">{call.shift_hours}h day</span>}
+          {call.project_type && <span className="badge">{call.project_type}</span>}
           {!open && <span className="badge">{call.status}</span>}
         </p>
         <h1>{call.title}</h1>
@@ -172,12 +196,26 @@ export default function CrewCallDetailPage() {
         {place && <><dt className="muted">Location</dt><dd>{place}</dd></>}
         <dt className="muted">Radius</dt><dd>{call.radius_km} km</dd>
         {call.day_rate && <><dt className="muted">Day rate</dt><dd>{call.day_rate}</dd></>}
+        {call.shift_hours && <><dt className="muted">Shift</dt><dd>{call.shift_hours} hours</dd></>}
+        {call.overtime_policy && <><dt className="muted">Overtime</dt><dd>{call.overtime_policy}</dd></>}
+        {call.perks?.length > 0 && <><dt className="muted">Perks</dt><dd>{call.perks.map((p) => PERK_LABEL[p]).join(', ')}</dd></>}
         <dt className="muted">Applications</dt><dd>{Number(call.application_count || 0)}</dd>
       </dl>
 
       {call.description && <p style={{ marginTop: '24px', lineHeight: 1.65, maxWidth: '65ch', whiteSpace: 'pre-wrap' }}>{call.description}</p>}
 
-      {(call.required_skills?.length > 0 || call.required_equipment?.length > 0) && (
+      {call.has_brief && (
+        <p style={{ marginTop: '20px' }}>
+          {user ? (
+            <button type="button" className="btn-secondary" onClick={openBrief} disabled={briefBusy}>
+              {briefBusy ? 'Opening' : `Open brief file${call.brief_file_name ? `: ${call.brief_file_name}` : ''}`}
+            </button>
+          ) : (
+            <span className="muted">There is a brief file on this call. <Link href="/auth/login">Log in</Link> to open it.</span>
+          )}
+        </p>
+      )}
+      {(call.required_skills?.length > 0 || call.required_equipment?.length > 0 || call.production_gear?.length > 0) && (
         <>
           <hr className="divider" />
           {call.required_skills?.length > 0 && (
@@ -188,9 +226,17 @@ export default function CrewCallDetailPage() {
               </ul>
             </section>
           )}
+          {call.production_gear?.length > 0 && (
+            <section style={{ marginBottom: '16px' }}>
+              <h2 style={{ fontSize: '1rem', marginBottom: '8px' }}>Production provides</h2>
+              <ul style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', listStyle: 'none' }}>
+                {call.production_gear.map((s) => <li key={s} className="tag">{s}</li>)}
+              </ul>
+            </section>
+          )}
           {call.required_equipment?.length > 0 && (
             <section>
-              <h2 style={{ fontSize: '1rem', marginBottom: '8px' }}>Gear</h2>
+              <h2 style={{ fontSize: '1rem', marginBottom: '8px' }}>Gear the crew brings</h2>
               <ul style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', listStyle: 'none' }}>
                 {call.required_equipment.map((s) => <li key={s} className="tag">{s}</li>)}
               </ul>
@@ -243,6 +289,16 @@ export default function CrewCallDetailPage() {
                     {a.day_rate && <span>{a.day_rate}/day</span>}
                   </p>
                   {a.note && <p style={{ marginTop: '8px', fontSize: '14px', maxWidth: '65ch' }}>{a.note}</p>}
+                  {a.answers?.length > 0 && (
+                    <dl style={{ marginTop: '10px', fontSize: '14px', maxWidth: '65ch' }}>
+                      {a.answers.map((x) => (
+                        <div key={x.question_id} style={{ marginBottom: '6px' }}>
+                          <dt className="muted">{x.question}</dt>
+                          <dd>{x.answer}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
                   {a.status === 'pending' && open && (
                     <div style={{ display: 'flex', gap: '12px', marginTop: '12px' }}>
                       <button className="btn-primary" onClick={() => respond(a, true)} disabled={busyId === a.id}>
@@ -299,6 +355,17 @@ export default function CrewCallDetailPage() {
                 <label htmlFor="ap-note" className="field-label">Note (optional)</label>
                 <textarea id="ap-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Gear you bring, dates you can do" maxLength={1000} style={{ resize: 'vertical' }} />
               </div>
+              {call.screening_questions?.length > 0 && (
+                <fieldset style={{ border: 0, display: 'grid', gap: '12px', padding: 0 }}>
+                  <legend className="field-label">The producer asks</legend>
+                  {call.screening_questions.map((q, i) => (
+                    <div key={q.id}>
+                      <label htmlFor={`ap-q-${i}`} className="field-label">{q.text}</label>
+                      <input id={`ap-q-${i}`} value={answers[q.id] || ''} maxLength={1000} onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })} />
+                    </div>
+                  ))}
+                </fieldset>
+              )}
               {applyError && <p role="alert" className="field-error">{applyError}</p>}
               <div style={{ display: 'flex', gap: '12px' }}>
                 <button type="submit" className="btn-primary" disabled={applying}>{applying ? 'Sending' : 'Send application'}</button>
