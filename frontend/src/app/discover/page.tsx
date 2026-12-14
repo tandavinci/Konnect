@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { api } from '@/lib/api';
+import { api, PACKAGE_TIERS, PackageTier } from '@/lib/api';
 import { errorText } from '@/lib/errors';
 import Link from 'next/link';
 import { SkeletonRows } from '@/components/Skeleton';
@@ -19,6 +19,7 @@ interface NearbyUser {
   home_city: string;
   home_state: string;
   distance_km: number;
+  packages?: { id: string; tier_type: PackageTier; day_rate: number; shift_hours: number }[];
 }
 
 const RADII = [5, 10, 25, 50, 100];
@@ -33,6 +34,8 @@ export default function DiscoverPage() {
   const [city, setCity] = useState('');
   const [state, setState] = useState('');
   const [radiusKm, setRadiusKm] = useState(25);
+  const [tier, setTier] = useState<PackageTier | ''>('');
+  const [maxRate, setMaxRate] = useState('');
   const [hubs, setHubs] = useState<{ home_city: string; home_state: string; filmmaker_count: number }[]>([]);
   const [hubsError, setHubsError] = useState('');
 
@@ -80,7 +83,10 @@ export default function DiscoverPage() {
       });
       const { latitude, longitude } = position.coords;
       await api.updateLiveLocation(latitude, longitude);
-      const result = await api.findNearby(latitude, longitude, radiusKm);
+      const result = await api.findNearby(latitude, longitude, radiusKm, undefined, {
+        tier: tier || undefined,
+        maxDayRate: maxRate ? Number(maxRate) : undefined,
+      });
       setResults(result.data || []);
       setSearched(true);
     } catch (err: any) {
@@ -99,9 +105,9 @@ export default function DiscoverPage() {
   }
 
   const emptyTitle = mode === 'nearby'
-    ? `Nobody within ${radiusKm} km yet.`
+    ? (tier || maxRate ? `No crew within ${radiusKm} km with that package.` : `Nobody within ${radiusKm} km yet.`)
     : `Nobody in ${city || state} yet.`;
-  const emptyHelp = mode === 'nearby' ? 'Widen the radius.' : 'Try the nearest film hub.';
+  const emptyHelp = mode === 'nearby' ? 'Widen the radius or clear the package filter.' : 'Try the nearest film hub.';
 
   return (
     <div className="container page">
@@ -145,6 +151,19 @@ export default function DiscoverPage() {
             <button className="btn-primary" onClick={searchNearby} disabled={loading}>
               {loading ? 'Locating' : 'Find crew near me'}
             </button>
+          </div>
+          <p className="field-label" id="tier-label" style={{ marginTop: '16px' }}>Package</p>
+          <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <div className="segmented" role="group" aria-labelledby="tier-label">
+              <button aria-pressed={tier === ''} onClick={() => setTier('')}>Any</button>
+              {PACKAGE_TIERS.map((t) => (
+                <button key={t.value} aria-pressed={tier === t.value} onClick={() => setTier(t.value)}>{t.label}</button>
+              ))}
+            </div>
+            <div>
+              <label htmlFor="max-rate" className="field-label">Max day rate</label>
+              <input id="max-rate" value={maxRate} onChange={(e) => setMaxRate(e.target.value.replace(/\D/g, ''))} inputMode="numeric" maxLength={8} placeholder="50000" style={{ width: '140px' }} />
+            </div>
           </div>
         </div>
       )}
@@ -194,6 +213,13 @@ export default function DiscoverPage() {
                 {person.home_city && <span>{person.home_city}</span>}
                 {person.distance_km !== undefined && <span>{person.distance_km.toFixed(1)} km away</span>}
               </p>
+              {person.packages && person.packages.length > 0 && (
+                <p className="meta" style={{ marginTop: '2px' }}>
+                  {person.packages.map((p) => (
+                    <span key={p.id}>{PACKAGE_TIERS.find((t) => t.value === p.tier_type)?.label} {p.day_rate}/day, {p.shift_hours}h</span>
+                  ))}
+                </p>
+              )}
             </Link>
           ))}
         </div>

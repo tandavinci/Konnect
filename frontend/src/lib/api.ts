@@ -174,6 +174,16 @@ export type FeedItem =
 export type FeedFilter = 'for_you' | 'following' | 'rising' | 'nearby';
 export interface FeedPage { items: FeedItem[]; cursor: string | null; filter: FeedFilter; caught_up: boolean }
 export interface Craft { id: number; department: string; craft_name: string }
+export type PackageTier = 'crew_only' | 'crew_core_kit' | 'full_turnkey';
+export interface CrewPackage {
+  id: string; user_id: string; title: string; tier_type: PackageTier; day_rate: number; shift_hours: 8 | 12;
+  gear_included: string[]; deliverables: string | null; created_at: string;
+}
+export const PACKAGE_TIERS: { value: PackageTier; label: string }[] = [
+  { value: 'crew_only', label: 'Crew Only' },
+  { value: 'crew_core_kit', label: 'Crew + Core Kit' },
+  { value: 'full_turnkey', label: 'Full Turnkey Unit' },
+];
 export interface Skill { id: string; skill_name: string; category: 'technical' | 'software' | 'specialty' | 'general' }
 export interface Equipment {
   id: string;
@@ -573,13 +583,15 @@ class ApiClient {
     return this.request('/location/live', { method: 'PUT', body: { latitude, longitude } });
   }
 
-  async findNearby(latitude: number, longitude: number, radiusKm = 25, craftId?: number) {
+  async findNearby(latitude: number, longitude: number, radiusKm = 25, craftId?: number, packages?: { tier?: PackageTier; maxDayRate?: number }) {
     const params: Record<string, string> = {
       latitude: String(latitude),
       longitude: String(longitude),
       radius_km: String(radiusKm),
     };
     if (craftId) params.craft_id = String(craftId);
+    if (packages?.tier) params.package_tier = packages.tier;
+    if (packages?.maxDayRate) params.max_day_rate = String(packages.maxDayRate);
     return this.request('/location/nearby', { params });
   }
 
@@ -605,6 +617,25 @@ class ApiClient {
   }
 
   // Profiles
+  async getUserPackages(userId: string) {
+    return this.request<CrewPackage[]>(`/packages/user/${userId}`);
+  }
+  async getMyPackages() {
+    return this.request<CrewPackage[]>('/packages/mine');
+  }
+  async createPackage(data: { title: string; tier_type: PackageTier; day_rate: number; shift_hours: 8 | 12; gear_included: string[]; deliverables?: string }) {
+    return this.request<CrewPackage>('/packages', { method: 'POST', body: data });
+  }
+  async updatePackage(id: string, data: Partial<{ title: string; day_rate: number; shift_hours: 8 | 12; gear_included: string[]; deliverables: string }>) {
+    return this.request<CrewPackage>(`/packages/${id}`, { method: 'PATCH', body: data });
+  }
+  async deletePackage(id: string) {
+    return this.request(`/packages/${id}`, { method: 'DELETE' });
+  }
+  async invitePackage(id: string, message?: string) {
+    return this.request(`/packages/${id}/invite`, { method: 'POST', body: message ? { message } : {} });
+  }
+
   async getProfile(userId: string) {
     return this.request(`/profiles/${userId}`);
   }
