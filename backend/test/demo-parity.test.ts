@@ -193,6 +193,17 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   await keep('err_brief_forbidden', send('post', `/crew-calls/${callId}/brief/init`, dop, { name: 'lookbook.pdf', mime: 'application/pdf', bytes: 1000 }));
   await keep('err_brief_missing', send('post', `/crew-calls/${callId}/brief/complete`, dir, { key: `briefs/${callId}/${world.missingId}.pdf`, name: 'lookbook.pdf', mime: 'application/pdf' }));
   await keep('err_brief_url_none', send('get', `/crew-calls/${callId}/brief/url`, dop));
+  // Crew packages: the director publishes a tier, the DOP invites them
+  const pkg = await keep('package_create', send('post', '/packages', dir, { title: 'Director + monitor', tier_type: 'crew_only', day_rate: 25000, shift_hours: 12, gear_included: ['Monitor'] }));
+  await keep('err_package_duplicate', send('post', '/packages', dir, { title: 'Again', tier_type: 'crew_only', day_rate: 26000 }));
+  await keep('err_package_validation', send('post', '/packages', dir, { title: 'Bad', tier_type: 'platinum', day_rate: 1 }));
+  await keep('package_update', send('patch', `/packages/${pkg.data.id}`, dir, { day_rate: 27000 }));
+  await keep('err_package_forbidden', send('patch', `/packages/${pkg.data.id}`, dop, { day_rate: 1 }));
+  await keep('packages_mine', send('get', '/packages/mine', dir));
+  await keep('package_invite', send('post', `/packages/${pkg.data.id}/invite`, dop, { message: 'Two days in Mumbai' }));
+  await keep('err_package_invite_repeat', send('post', `/packages/${pkg.data.id}/invite`, dop, { message: 'Again' }));
+  await keep('err_package_invite_self', send('post', `/packages/${pkg.data.id}/invite`, dir, {}));
+  await keep('package_delete', send('delete', `/packages/${pkg.data.id}`, dir));
   await keep('matches', send('get', `/crew-calls/${callId}/matches`, dir));
 
   await keep('err_apply_answers_required', send('post', `/crew-calls/${callId}/apply`, dop, { note: 'No answers' }));

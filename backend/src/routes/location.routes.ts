@@ -99,7 +99,10 @@ router.get(
       const craftId = req.query.craft_id ? parseInt(req.query.craft_id as string, 10) : undefined;
       const pagination = parsePagination(req.query as any);
 
-      const { data, total } = await locationService.findNearby(latitude, longitude, radiusKm, pagination, craftId);
+      const { data, total } = await locationService.findNearby(latitude, longitude, radiusKm, pagination, craftId, {
+        tier: req.query.package_tier as string | undefined,
+        maxDayRate: req.query.max_day_rate ? parseInt(req.query.max_day_rate as string, 10) : undefined,
+      });
       return success(res, {
         ...paginatedResponse(data, total, pagination),
         search: { latitude, longitude, radius_km: radiusKm },

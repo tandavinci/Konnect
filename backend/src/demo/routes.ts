@@ -463,9 +463,15 @@ router.get('/location/me', (req: Request, res: Response) => {
   res.json({ data: { home_city: user.home_city, home_state: user.home_state, home_country: 'India', latitude: 19.076, longitude: 72.877 } });
 });
 
-router.get('/location/nearby', (req: Request, res: Response) => {
-  const nearby = demoUsers.slice(0, 3).map((u, i) => ({
+router.get('/location/nearby', validate(nearbyQuerySchema, 'query'), (req: Request, res: Response) => {
+  const tier = req.query.package_tier as string | undefined;
+  const maxRate = req.query.max_day_rate ? parseInt(req.query.max_day_rate as string, 10) : undefined;
+  const filtered = tier || maxRate !== undefined;
+  // Unfiltered: the first three demo people. Filtered: anyone in the first six who has a matching package.
+  const pool = demoUsers.slice(0, filtered ? 6 : 3).filter((u) => matchesPackageFilter(u.id, tier, maxRate));
+  const nearby = pool.map((u, i) => ({
     id: u.id, full_name: u.full_name, total_raves: u.total_raves, craft_name: u.primary_craft, home_city: u.home_city, home_state: u.home_state, distance_km: (i + 1) * 3.5,
+    packages: packageSummaries(u.id),
   }));
   res.json({ data: { data: nearby, pagination: { page: 1, limit: 20, total: nearby.length, totalPages: 1 }, search: { latitude: parseFloat(req.query.latitude as string), longitude: parseFloat(req.query.longitude as string), radius_km: 25 } } });
 });
@@ -1359,9 +1365,12 @@ router.delete('/teams/:teamId/members/:userId', (req: Request, res: Response) =>
 });
 
 import { mountSocialRoutes } from './social';
+import { mountPackageRoutes, matchesPackageFilter, packageSummaries } from './packages';
+import { nearbyQuerySchema } from '../validators/location.validators';
 import { demoMediaFor, mountMediaRoutes, seedDemoMedia } from './media';
 import { channelsFor, generalChannelId, mountMakeRoutes, wrapToday } from './make';
 mountMediaRoutes(router, { requireUser });
+mountPackageRoutes(router, { requireUser, notify, calls: () => demoCrewCalls });
 mountMakeRoutes(router, {
   requireUser,
   isActiveMember,

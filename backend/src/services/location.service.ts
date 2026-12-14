@@ -77,16 +77,29 @@ export class LocationService {
     longitude: number,
     radiusKm: number,
     pagination: PaginationParams,
-    craftId?: number
+    craftId?: number,
+    packageFilter?: { tier?: string; maxDayRate?: number }
   ) {
     const radiusMeters = radiusKm * 1000;
 
-    let craftFilter = '';
-    const params: any[] = [longitude, latitude, radiusMeters, pagination.limit, pagination.offset];
-
+    // $1 lng, $2 lat, $3 radius in meters; filters append positional params after those
+    const filterParams: any[] = [longitude, latitude, radiusMeters];
+    let filters = '';
     if (craftId) {
-      craftFilter = 'AND up.primary_craft_id = $6';
-      params.push(craftId);
+      filterParams.push(craftId);
+      filters += ` AND up.primary_craft_id = $${filterParams.length}`;
+    }
+    if (packageFilter?.tier || packageFilter?.maxDayRate !== undefined) {
+      let exists = 'SELECT 1 FROM crew_packages cp WHERE cp.user_id = l.user_id';
+      if (packageFilter.tier) {
+        filterParams.push(packageFilter.tier);
+        exists += ` AND cp.tier_type = $${filterParams.length}`;
+      }
+      if (packageFilter.maxDayRate !== undefined) {
+        filterParams.push(packageFilter.maxDayRate);
+        exists += ` AND cp.day_rate <= $${filterParams.length}`;
+      }
+      filters += ` AND EXISTS (${exists})`;
     }
 
     const countResult = await query(
@@ -96,10 +109,11 @@ export class LocationService {
        LEFT JOIN user_profiles up ON up.user_id = l.user_id
        WHERE l.live_coordinates IS NOT NULL
          AND ST_DWithin(l.live_coordinates, ST_MakePoint($1, $2)::geography, $3)
-         ${craftFilter}`,
-      craftId ? [longitude, latitude, radiusMeters, craftId] : [longitude, latitude, radiusMeters]
+         ${filters}`,
+      filterParams
     );
 
+    const limitIdx = filterParams.length + 1;
     const result = await query(
       `SELECT u.id, u.full_name, u.total_raves, u.account_tier,
               up.bio, up.headshot_url,
@@ -108,19 +122,21 @@ export class LocationService {
               ST_Distance(l.live_coordinates, ST_MakePoint($1, $2)::geography) / 1000.0 AS distance_km,
               ST_Y(l.live_coordinates::geometry) AS latitude,
               ST_X(l.live_coordinates::geometry) AS longitude,
-              l.last_updated_at
+              l.last_updated_at,
+              COALESCE((SELECT json_agg(json_build_object('id', cp.id, 'tier_type', cp.tier_type, 'day_rate', cp.day_rate, 'shift_hours', cp.shift_hours, 'title', cp.title)
+                                        ORDER BY cp.day_rate)
+                        FROM crew_packages cp WHERE cp.user_id = l.user_id), '[]'::json) AS packages
        FROM user_locations l
        JOIN users u ON u.id = l.user_id
        LEFT JOIN user_profiles up ON up.user_id = l.user_id
        LEFT JOIN crafts_taxonomy ct ON ct.id = up.primary_craft_id
        WHERE l.live_coordinates IS NOT NULL
          AND ST_DWithin(l.live_coordinates, ST_MakePoint($1, $2)::geography, $3)
-         ${craftFilter}
+         ${filters}
        ORDER BY distance_km ASC
-       LIMIT $4 OFFSET $5`,
-      params
+       LIMIT $${limitIdx} OFFSET $${limitIdx + 1}`,
+      [...filterParams, pagination.limit, pagination.offset]
     );
-
     return {
       data: result.rows,
       total: parseInt(countResult.rows[0].count, 10),

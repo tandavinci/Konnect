@@ -31,7 +31,8 @@ export type NotificationType =
   | 'MAKE_CALL_SCHEDULED'    // a team call was scheduled, moved or cancelled
   | 'MAKE_MENTION'           // someone @mentioned you in a channel
   | 'TEAM_CALLSHEET'         // the owner pinned a call-sheet card
-  | 'TEAM_GEAR_REQUEST';     // someone broadcast an urgent kit need
+  | 'TEAM_GEAR_REQUEST'      // someone broadcast an urgent kit need
+  | 'PACKAGE_INVITE';        // a producer invited you to one of your crew packages
 
 // Types that also go out as an Expo push so closed apps get the alert.
 const PUSH_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
@@ -50,6 +51,7 @@ const PUSH_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
   'MAKE_CALL_SCHEDULED',
   'MAKE_MENTION',
   'TEAM_GEAR_REQUEST',
+  'PACKAGE_INVITE',
 ]);
 
 interface CreateNotificationParams {

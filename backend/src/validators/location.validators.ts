@@ -22,6 +22,8 @@ export const nearbyQuerySchema = z.object({
   }, 'Invalid longitude'),
   radius_km: z.string().optional().default('25'),
   craft_id: z.string().optional(),
+  package_tier: z.enum(['crew_only', 'crew_core_kit', 'full_turnkey']).optional(),
+  max_day_rate: z.string().regex(/^\d{1,8}$/, 'Day rate must be a whole number').optional(),
   page: z.string().optional().default('1'),
   limit: z.string().optional().default('20'),
 });

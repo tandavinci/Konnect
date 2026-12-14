@@ -21,6 +21,7 @@ import eventsRoutes from './events.routes';
 
 import makeRoutes from './make.routes';
 import calendarRoutes from './calendar.routes';
+import packageRoutes from './package.routes';
 const router = Router();
 
 router.use('/auth', authRoutes);
@@ -45,4 +46,5 @@ router.use('/events', eventsRoutes);
 
 router.use('/make', makeRoutes);
 router.use('/calendar', calendarRoutes);
+router.use('/packages', packageRoutes);
 export default router;
