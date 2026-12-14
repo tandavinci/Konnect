@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { Alert, View, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api, CrewCallInput } from '../../src/lib/api';
 import { makeStyles } from '../../src/constants/makeStyles';
 import { SkeletonRows } from '../../src/components/Skeleton';
 import { ErrorState, errorText } from '../../src/components/ErrorState';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
-import { CrewCallForm } from '../../src/components/CrewCallForm';
+import { BriefImage, CrewCallForm } from '../../src/components/CrewCallForm';
 import { CraftsByDepartment } from '../../src/components/CraftPicker';
 
 export default function NewCrewCallScreen() {
@@ -25,8 +25,12 @@ export default function NewCrewCallScreen() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  async function create(input: CrewCallInput) {
+  async function create(input: CrewCallInput, brief: BriefImage | null) {
     const created: any = await api.createCrewCall(input);
+    if (brief) {
+      // The call exists now. If the image fails, say so on the call instead of losing the post.
+      await api.uploadCrewCallBrief(created.id, brief).catch(() => Alert.alert('Image not attached', "The call is posted, but the brief image didn't attach. Edit the call to try again."));
+    }
     router.replace(`/crewcalls/${created.id}`);
   }
 

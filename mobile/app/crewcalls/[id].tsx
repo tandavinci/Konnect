@@ -1,6 +1,7 @@
 import { track } from '../../src/lib/activity';
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput } from 'react-native';
+import { Linking } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api, CrewCallApplication } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
@@ -27,6 +28,8 @@ export default function CrewCallDetailScreen() {
   const [dayRate, setDayRate] = useState('');
   const [note, setNote] = useState('');
   const [showApplyForm, setShowApplyForm] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [briefBusy, setBriefBusy] = useState(false);
 
   const [apps, setApps] = useState<CrewCallApplication[] | null>(null);
   const [appsError, setAppsError] = useState<string | null>(null);
@@ -103,14 +106,30 @@ export default function CrewCallDetailScreen() {
     }
   }
 
+  async function openBrief() {
+    setBriefBusy(true);
+    try {
+      const file = await api.crewCallBriefUrl(id!);
+      await Linking.openURL(file.url);
+    } catch (err) {
+      setActionError(errorText(err));
+    } finally {
+      setBriefBusy(false);
+    }
+  }
   // Optimistic: show "Applied" immediately, roll back and reopen the form if it fails.
   async function handleApply() {
     setApplyError(null);
+    const questions: { id: string }[] = call?.screening_questions || [];
+    if (questions.some((q) => !(answers[q.id] || '').trim())) {
+      setApplyError('Answer every question before you send.');
+      return;
+    }
     setApplied(true);
     setShowApplyForm(false);
     setCall((c: any) => (c ? { ...c, application_count: (c.application_count || 0) + 1 } : c));
     try {
-      await api.applyToCrewCall(id!, dayRate || undefined, note || undefined);
+      await api.applyToCrewCall(id!, dayRate || undefined, note || undefined, questions.length ? questions.map((q) => ({ question_id: q.id, answer: answers[q.id].trim() })) : undefined);
       track('apply', 'crew_call', id!);
     } catch (err: any) {
       setApplied(false);
@@ -142,6 +161,8 @@ export default function CrewCallDetailScreen() {
         <Text style={styles.craft}>
           {(call.target_craft || '').toUpperCase()}
           {call.urgency === 'urgent' ? <Text style={styles.urgent}>  URGENT</Text> : null}
+          {call.shift_hours ? <Text style={styles.badge}>  {call.shift_hours}H DAY</Text> : null}
+          {call.project_type ? <Text style={styles.badge}>  {String(call.project_type).toUpperCase()}</Text> : null}
         </Text>
         <Text style={styles.title}>{call.title}</Text>
         <Text style={styles.poster}>{call.poster_name} · {call.poster_raves} Raves</Text>
@@ -149,6 +170,9 @@ export default function CrewCallDetailScreen() {
           <InfoRow label="Dates" value={dates} />
           {place && <InfoRow label="Location" value={place} />}
           {call.day_rate && <InfoRow label="Day rate" value={call.day_rate} />}
+          {call.shift_hours && <InfoRow label="Shift" value={`${call.shift_hours} hours`} />}
+          {call.overtime_policy && <InfoRow label="Overtime" value={call.overtime_policy} />}
+          {call.perks && call.perks.length > 0 && <InfoRow label="Perks" value={call.perks.map((p: string) => PERK_LABEL[p] || p).join(', ')} />}
           {call.radius_km && <InfoRow label="Radius" value={`${call.radius_km} km`} />}
         </View>
         {call.description && <Text style={styles.description}>{call.description}</Text>}
@@ -162,11 +186,27 @@ export default function CrewCallDetailScreen() {
       )}
       {call.required_equipment && call.required_equipment.length > 0 && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>GEAR</Text>
+          <Text style={styles.sectionTitle}>GEAR THE CREW BRINGS</Text>
           <Text style={styles.list}>{call.required_equipment.join(' · ')}</Text>
         </View>
       )}
 
+      {call.production_gear && call.production_gear.length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>PRODUCTION PROVIDES</Text>
+          <Text style={styles.list}>{call.production_gear.join(' · ')}</Text>
+        </View>
+      )}
+      {call.has_brief && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>BRIEF FILE</Text>
+          {user ? (
+            <Button title={call.brief_file_name ? `Open ${call.brief_file_name}` : 'Open brief file'} kind="plain" onPress={openBrief} busy={briefBusy} />
+          ) : (
+            <Text style={styles.list}>Log in to open the brief file.</Text>
+          )}
+        </View>
+      )}
       {isPoster && (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>APPLICANTS</Text>
@@ -193,6 +233,12 @@ export default function CrewCallDetailScreen() {
                   {[a.craft_name, a.home_city, `${a.total_raves ?? 0} Raves`, a.day_rate ? `${a.day_rate}/day` : null].filter(Boolean).join(' · ')}
                 </Text>
                 {a.note ? <Text style={styles.applicantNote}>{a.note}</Text> : null}
+                {(a.answers || []).map((x) => (
+                  <View key={x.question_id} style={{ marginTop: Spacing.sm }}>
+                    <Text style={styles.applicantMeta}>{x.question}</Text>
+                    <Text style={styles.applicantNote}>{x.answer}</Text>
+                  </View>
+                ))}
                 {a.status === 'pending' && call.status === 'OPEN' && (
                   <View style={styles.applicantActions}>
                     <View style={{ flex: 1, marginRight: Spacing.sm }}><Button title="Accept" onPress={() => respond(a, true)} busy={busyId === a.id} /></View>
@@ -246,6 +292,7 @@ export default function CrewCallDetailScreen() {
   );
 }
 
+const PERK_LABEL: Record<string, string> = { travel: 'Travel covered', food: 'Food on set', stay: 'Stay provided' };
 function InfoRow({ label, value }: { label: string; value: string }) {
   const styles = useStyles();
   return (
@@ -261,6 +308,7 @@ const useStyles = makeStyles((c) => ({
   section: { padding: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
   craft: { fontFamily: Fonts.uiBold, fontSize: 10, letterSpacing: 1, color: c.link, marginBottom: 2 },
   urgent: { color: c.error },
+  badge: { color: c.textMuted },
   title: { fontFamily: Fonts.displayBold, fontSize: FontSize.xxl, color: c.text },
   poster: { fontFamily: Fonts.ui, fontSize: FontSize.sm, color: c.textMuted, marginTop: Spacing.xs },
   infoGrid: { marginTop: Spacing.lg, gap: Spacing.sm },

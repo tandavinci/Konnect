@@ -45,12 +45,15 @@ All paths start with `/api/v1`. They match the files in `backend/src/routes/`. S
 ## Crew calls (`/crew-calls`)
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/crew-calls` | Post a call (Shield Check, daily cap for free accounts) |
+| POST | `/crew-calls` | Post a call (Shield Check, daily cap for free accounts). Brief fields: `project_type` (Commercial, Feature, Music Video, OTT, Short), `shift_hours` (8 or 12), `overtime_policy`, `perks` (travel, food, stay), `production_gear`, `screening_questions` (up to 3, `[{ text }]`). `required_equipment` is gear the crew owns and brings |
 | GET | `/crew-calls` | Open calls (`craft_id`, `city`, `urgency`) |
 | GET | `/crew-calls/:id` | Call details |
 | PUT / DELETE | `/crew-calls/:id` | Edit or cancel (poster only) |
 | GET | `/crew-calls/:id/matches` | Matching crew with match score (poster only) |
-| POST | `/crew-calls/:id/apply` | Apply with rate and note |
+| POST | `/crew-calls/:id/apply` | Apply with rate and note. `answers` `[{ question_id, answer }]` must cover every screening question (400 `ANSWERS_REQUIRED`); a call with no questions applies in one tap |
+| POST | `/crew-calls/:id/brief/init` | Start a brief file upload (poster only): presigned POST to the private bucket. PDF, PNG, JPEG or WebP, up to 15 MB, 20 per day |
+| POST | `/crew-calls/:id/brief/complete` | Check the file's magic bytes and attach it, body `{ key, name, mime }` (poster only) |
+| GET | `/crew-calls/:id/brief/url` | Signed link to the brief file, valid 300 s (signed-in users) |
 | GET | `/crew-calls/:id/applications` | Applicants (poster only) |
 | PATCH | `/crew-calls/applications/:appId` | Accept or decline, body `{ accept }` |
 | GET | `/crew-calls/my/applications` | My applications |

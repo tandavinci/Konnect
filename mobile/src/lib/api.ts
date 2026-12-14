@@ -8,6 +8,10 @@ export interface Paginated<T> {
 }
 
 export type Urgency = 'urgent' | 'normal' | 'planned';
+export type ProjectType = 'Commercial' | 'Feature' | 'Music Video' | 'OTT' | 'Short';
+export type Perk = 'travel' | 'food' | 'stay';
+export interface ScreeningQuestion { id: string; text: string }
+export interface ApplicationAnswer { question_id: string; question: string; answer: string }
 
 export interface CrewCallInput {
   title: string;
@@ -25,6 +29,12 @@ export interface CrewCallInput {
   day_rate?: string;
   budget_notes?: string;
   urgency?: Urgency;
+  project_type?: ProjectType;
+  shift_hours?: 8 | 12;
+  overtime_policy?: string;
+  perks?: Perk[];
+  production_gear?: string[];
+  screening_questions?: { text: string }[];
 }
 
 export interface CrewCall {
@@ -49,6 +59,14 @@ export interface CrewCall {
   urgency: Urgency;
   application_count?: number | string;
   created_at: string;
+  project_type: ProjectType | null;
+  shift_hours: 8 | 12 | null;
+  overtime_policy: string | null;
+  perks: Perk[];
+  production_gear: string[];
+  screening_questions: ScreeningQuestion[];
+  brief_file_name: string | null;
+  has_brief: boolean;
 }
 
 export interface CrewCallMatch {
@@ -69,6 +87,7 @@ export interface CrewCallApplication {
   status: 'pending' | 'accepted' | 'rejected' | 'withdrawn';
   applied_at: string;
   responded_at: string | null;
+  answers: ApplicationAnswer[];
   // poster view
   full_name?: string;
   total_raves?: number;
@@ -667,8 +686,24 @@ class ApiClient {
   async getCrewCallMatches(id: string) {
     return this.request<CrewCallMatch[]>(`/crew-calls/${id}/matches`);
   }
-  async applyToCrewCall(id: string, dayRate?: string, note?: string) {
-    return this.request<CrewCallApplication>(`/crew-calls/${id}/apply`, { method: 'POST', body: { day_rate: dayRate, note } });
+  async applyToCrewCall(id: string, dayRate?: string, note?: string, answers?: { question_id: string; answer: string }[]) {
+    return this.request<CrewCallApplication>(`/crew-calls/${id}/apply`, { method: 'POST', body: { day_rate: dayRate, note, answers } });
+  }
+  /** Brief attachment: presigned POST to the private bucket, then a complete step that checks the file's bytes. */
+  async uploadCrewCallBrief(id: string, file: { uri: string; name: string; mime: string; bytes: number }) {
+    const init = await this.request<{ key: string; upload: { url: string; fields: Record<string, string> } }>(
+      `/crew-calls/${id}/brief/init`,
+      { method: 'POST', body: { name: file.name, mime: file.mime, bytes: file.bytes } }
+    );
+    const form = new FormData();
+    Object.entries(init.upload.fields).forEach(([k, v]) => form.append(k, v));
+    form.append('file', { uri: file.uri, name: file.name, type: file.mime } as any);
+    const put = await fetch(init.upload.url, { method: 'POST', body: form });
+    if (!put.ok) throw new ApiError(put.status, "The upload didn't finish. Try again.", 'UPLOAD_FAILED');
+    return this.request<CrewCall>(`/crew-calls/${id}/brief/complete`, { method: 'POST', body: { key: init.key, name: file.name, mime: file.mime } });
+  }
+  async crewCallBriefUrl(id: string) {
+    return this.request<{ url: string; name: string; expires_in: number }>(`/crew-calls/${id}/brief/url`);
   }
   async getCrewCallApplications(id: string) {
     return this.request<CrewCallApplication[]>(`/crew-calls/${id}/applications`);

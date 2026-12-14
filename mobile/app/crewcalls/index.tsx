@@ -71,6 +71,8 @@ export default function CrewCallsScreen() {
                 new Date(item.start_date).toLocaleDateString() + ' to ' + new Date(item.end_date).toLocaleDateString(),
                 item.location_city,
                 item.day_rate ? item.day_rate + '/day' : null,
+                item.shift_hours ? `${item.shift_hours}h day` : null,
+                item.project_type,
               ].filter(Boolean).join(' · ')}
             </Text>
             {item.required_skills && item.required_skills.length > 0 && (

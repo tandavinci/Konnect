@@ -63,6 +63,7 @@ export default function MyApplicationsScreen() {
               {[item.poster_name, item.start_date && item.end_date ? `${shortDate(item.start_date)} to ${shortDate(item.end_date)}` : null, item.location_city].filter(Boolean).join(' · ')}
             </Text>
             <Text style={styles.meta}>Applied {shortDate(item.applied_at)}{item.day_rate ? ` · asking ${item.day_rate}/day` : ''}</Text>
+            {item.answers && item.answers.length > 0 ? <Text style={styles.meta}>Answered {item.answers.length} screening {item.answers.length === 1 ? 'question' : 'questions'}</Text> : null}
           </ListRow>
         )}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.primary} />}
