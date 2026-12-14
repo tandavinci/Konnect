@@ -11,6 +11,8 @@ import {
   applyToCrewCallSchema,
   respondToApplicationSchema,
   updateCrewCallSchema,
+  briefInitSchema,
+  briefCompleteSchema,
 } from '../validators/crewcall.validators';
 import {
   addSkillSchema,
@@ -212,14 +214,41 @@ router.post(
   validate(applyToCrewCallSchema, 'body'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { day_rate, note } = req.body;
-      const application = await crewCallService.applyToCrewCall(req.user!.userId, req.params.id, day_rate, note);
+      const { day_rate, note, answers } = req.body;
+      const application = await crewCallService.applyToCrewCall(req.user!.userId, req.params.id, day_rate, note, answers);
       return created(res, application);
     } catch (err) { next(err); }
   }
 );
 
 /**
+ * POST /api/v1/crew-calls/:id/brief/init
+ * Start a brief attachment upload (poster only). Returns a presigned POST for the private bucket.
+ */
+router.post('/:id/brief/init', authenticate, validate(uuidIdParamsSchema, 'params'), validate(briefInitSchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    return created(res, await crewCallService.briefInit(req.user!.userId, req.params.id, req.body));
+  } catch (err) { next(err); }
+});
+/**
+ * POST /api/v1/crew-calls/:id/brief/complete
+ * Check the uploaded file's magic bytes and attach it to the call (poster only).
+ */
+router.post('/:id/brief/complete', authenticate, validate(uuidIdParamsSchema, 'params'), validate(briefCompleteSchema, 'body'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { key, name, mime } = req.body;
+    return created(res, await crewCallService.briefComplete(req.user!.userId, req.params.id, key, name, mime));
+  } catch (err) { next(err); }
+});
+/**
+ * GET /api/v1/crew-calls/:id/brief/url
+ * Signed link (300 s) to the brief file for a signed-in user.
+ */
+router.get('/:id/brief/url', authenticate, validate(uuidIdParamsSchema, 'params'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    return success(res, await crewCallService.briefUrl(req.params.id));
+  } catch (err) { next(err); }
+});/**
  * GET /api/v1/crew-calls/:id/applications
  * Get all applications for a crew call (poster only).
  */

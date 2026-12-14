@@ -64,16 +64,23 @@ export class JobService {
    */
   async createJob(
     user: AuthPayload,
-    data: { title: string; description: string; target_craft_id: number; location?: string; budget_range?: string }
+    data: {
+      title: string; description: string; target_craft_id: number; location?: string; budget_range?: string;
+      project_type?: string; shift_hours?: number; overtime_policy?: string; perks?: string[];
+    }
   ) {
     const refund = await this.checkJobPostAllowed(user.userId);
 
     try {
       const result = await query(
-        `INSERT INTO job_postings (poster_id, target_craft_id, title, description, location, budget_range)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO job_postings (poster_id, target_craft_id, title, description, location, budget_range,
+                                   project_type, shift_hours, overtime_policy, perks)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          RETURNING *`,
-        [user.userId, data.target_craft_id, data.title, data.description, data.location || null, data.budget_range || null]
+        [
+          user.userId, data.target_craft_id, data.title, data.description, data.location || null, data.budget_range || null,
+          data.project_type || null, data.shift_hours || null, data.overtime_policy || null, data.perks || [],
+        ]
       );
       return result.rows[0];
     } catch (err) {
@@ -298,3 +305,4 @@ export class JobService {
 }
 
 export const jobService = new JobService();
+

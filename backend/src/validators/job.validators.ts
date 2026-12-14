@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { briefFields } from './crewcall.validators';
 
 export const createJobSchema = z.object({
   title: z.string().min(5).max(255),
@@ -6,6 +7,7 @@ export const createJobSchema = z.object({
   target_craft_id: z.number().int().positive(),
   location: z.string().max(255).optional(),
   budget_range: z.string().max(100).optional(),
+  ...briefFields,
 });
 
 export const updateJobSchema = z.object({
@@ -33,3 +35,4 @@ export const jobListQuerySchema = z.object({
   status: z.string().optional(),
   poster_id: z.string().optional(),
 });
+

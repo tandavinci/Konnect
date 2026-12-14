@@ -5,9 +5,35 @@ import { consumeDaily } from '../middleware/redisRateLimit';
 import { PaginationParams } from '../utils/pagination';
 import { notificationService } from './notification.service';
 import { userService } from './user.service';
+import { getStorage } from '../storage';
+import { MAX_BRIEF_BYTES } from '../validators/crewcall.validators';
+import { v4 as uuidv4 } from 'uuid';
 
 // Crew calls per day for Free users with >= 5 Raves. Pro/Studio are unlimited.
 const CREW_CALLS_PER_DAY_FREE = 10;
+// Brief attachment uploads per user per day (Redis, fails closed).
+const BRIEF_UPLOADS_PER_DAY = 20;
+
+/** Screening questions get stable ids q1..q3 by position. Answers store the id and the question text. */
+function withQuestionIds(questions?: { text: string }[]) {
+  return (questions || []).map((q, i) => ({ id: `q${i + 1}`, text: q.text }));
+}
+
+/** Never expose the storage key; say whether a brief file is attached instead. */
+function briefView<T extends Record<string, any>>(row: T) {
+  const { brief_file_key, ...rest } = row;
+  return { ...rest, has_brief: !!brief_file_key };
+}
+
+function magicMatches(mime: string, first: Buffer): boolean {
+  switch (mime) {
+    case 'application/pdf': return first.subarray(0, 5).toString('latin1') === '%PDF-';
+    case 'image/png': return first.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    case 'image/jpeg': return first[0] === 0xff && first[1] === 0xd8 && first[2] === 0xff;
+    case 'image/webp': return first.subarray(0, 4).toString('latin1') === 'RIFF' && first.subarray(8, 12).toString('latin1') === 'WEBP';
+    default: return false;
+  }
+}
 
 export class CrewCallService {
   /**
@@ -30,6 +56,12 @@ export class CrewCallService {
     day_rate?: string;
     budget_notes?: string;
     urgency?: string;
+    project_type?: string;
+    shift_hours?: number;
+    overtime_policy?: string;
+    perks?: string[];
+    production_gear?: string[];
+    screening_questions?: { text: string }[];
   }) {
     if (data.start_date > data.end_date) {
       throw new AppError(400, 'The end date can\'t be before the start date.', 'VALIDATION_ERROR');
@@ -64,13 +96,15 @@ export class CrewCallService {
           required_skills, required_equipment,
           start_date, end_date,
           location_city, location_state, location_coordinates, radius_km,
-          day_rate, budget_notes, urgency, expires_at
+          day_rate, budget_notes, urgency, expires_at,
+          project_type, shift_hours, overtime_policy, perks, production_gear, screening_questions
         ) VALUES (
           $1, $2, $3, $4, $5, $6, $7::date, $8::date, $9, $10,
           CASE WHEN $11::float8 IS NULL OR $12::float8 IS NULL THEN NULL
                ELSE ST_SetSRID(ST_MakePoint($11::float8, $12::float8), 4326)::geography END,
           $13, $14, $15, $16,
-          ($8::date + interval '1 day')
+          ($8::date + interval '1 day'),
+          $17, $18, $19, $20, $21, $22::jsonb
         ) RETURNING *`,
         [
           user.userId, data.title, data.description || null, data.target_craft_id,
@@ -80,9 +114,11 @@ export class CrewCallService {
           longitude, latitude,
           data.radius_km || 50, data.day_rate || null, data.budget_notes || null,
           data.urgency || 'normal',
+          data.project_type || null, data.shift_hours || null, data.overtime_policy || null,
+          data.perks || [], data.production_gear || [], JSON.stringify(withQuestionIds(data.screening_questions)),
         ]
       );
-      crewCall = result.rows[0];
+      crewCall = briefView(result.rows[0]);
     } catch (err) {
       await refund();
       throw err;
@@ -208,7 +244,7 @@ export class CrewCallService {
     const skillList: string[] = skills.rows.map((r: { s: string }) => r.s);
     const result = await query(
       `SELECT c.id, c.poster_id, c.title, c.target_craft_id AS craft_id, ct.department, ct.craft_name,
-              c.required_skills, c.urgency, c.start_date, c.end_date, c.created_at,
+              c.required_skills, c.urgency, c.day_rate, c.project_type, c.shift_hours, c.start_date, c.end_date, c.created_at,
               c.location_city, c.location_state, c.radius_km,
               (SELECT COUNT(*)::int FROM crew_call_applications a WHERE a.crew_call_id = c.id) AS application_count,
               (SELECT COUNT(*)::int FROM UNNEST(c.required_skills) rs WHERE LOWER(rs) = ANY($3::text[])) AS skill_hits,
@@ -254,7 +290,10 @@ export class CrewCallService {
   /**
    * One-tap apply to a crew call.
    */
-  async applyToCrewCall(userId: string, crewCallId: string, dayRate?: string, note?: string) {
+  async applyToCrewCall(
+    userId: string, crewCallId: string, dayRate?: string, note?: string,
+    answers?: { question_id: string; answer: string }[]
+  ) {
     let application: any;
     let call: any;
 
@@ -262,7 +301,7 @@ export class CrewCallService {
       ({ application, call } = await withTransaction(async (client) => {
         // Lock the call so two applicants can't both take the last slot
         const found = await client.query(
-          `SELECT id, status, poster_id, title, max_applicants, expires_at
+          `SELECT id, status, poster_id, title, max_applicants, expires_at, screening_questions
            FROM crew_calls WHERE id = $1 FOR UPDATE`,
           [crewCallId]
         );
@@ -286,10 +325,23 @@ export class CrewCallService {
           }
         }
 
+        // Every screening question needs a non-empty answer. A call with no questions applies in one tap.
+        const questions: { id: string; text: string }[] = row.screening_questions || [];
+        const given = new Map((answers || []).map((a) => [a.question_id, a.answer.trim()]));
+        for (const id of given.keys()) {
+          if (!questions.some((q) => q.id === id)) {
+            throw new AppError(400, 'One of the answers doesn\'t match a question on this call.', 'UNKNOWN_QUESTION');
+          }
+        }
+        const missing = questions.filter((q) => !given.get(q.id));
+        if (missing.length > 0) {
+          throw new AppError(400, `Answer every screening question before applying (${missing.length} left).`, 'ANSWERS_REQUIRED');
+        }
+        const stored = questions.map((q) => ({ question_id: q.id, question: q.text, answer: given.get(q.id)! }));
         const inserted = await client.query(
-          `INSERT INTO crew_call_applications (crew_call_id, applicant_id, day_rate, note)
-           VALUES ($1, $2, $3, $4) RETURNING *`,
-          [crewCallId, userId, dayRate || null, note || null]
+          `INSERT INTO crew_call_applications (crew_call_id, applicant_id, day_rate, note, answers)
+           VALUES ($1, $2, $3, $4, $5::jsonb) RETURNING *`,
+          [crewCallId, userId, dayRate || null, note || null, JSON.stringify(stored)]
         );
         return { application: inserted.rows[0], call: row };
       }));
@@ -422,7 +474,7 @@ export class CrewCallService {
       [...params, pagination.limit, pagination.offset]
     );
 
-    return { data: dataResult.rows, total: parseInt(countResult.rows[0].count, 10) };
+    return { data: dataResult.rows.map(briefView), total: parseInt(countResult.rows[0].count, 10) };
   }
 
   /**
@@ -442,7 +494,7 @@ export class CrewCallService {
       [crewCallId]
     );
     if (result.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
-    return result.rows[0];
+    return briefView(result.rows[0]);
   }
 
   /**
@@ -552,9 +604,13 @@ export class CrewCallService {
       sets.push(`${column} = $${values.length}${cast}`);
     };
     const plain = ['title', 'description', 'target_craft_id', 'required_skills', 'required_equipment',
-      'location_city', 'location_state', 'radius_km', 'day_rate', 'budget_notes', 'urgency'];
+      'location_city', 'location_state', 'radius_km', 'day_rate', 'budget_notes', 'urgency',
+      'project_type', 'shift_hours', 'overtime_policy', 'perks', 'production_gear'];
     for (const column of plain) {
       if (data[column] !== undefined) add(column, data[column]);
+    }
+    if (data.screening_questions !== undefined) {
+      add('screening_questions', JSON.stringify(withQuestionIds(data.screening_questions)), '::jsonb');
     }
     if (data.start_date !== undefined) add('start_date', data.start_date, '::date');
     if (data.end_date !== undefined) {
@@ -595,6 +651,57 @@ export class CrewCallService {
       );
       return { id: crewCallId, status: 'CANCELLED' };
     });
+  }
+
+  // ---------- Brief attachment (private bucket, signed reads) ----------
+  private async ownOpenCall(userId: string, crewCallId: string) {
+    const r = await query(`SELECT poster_id, status FROM crew_calls WHERE id = $1`, [crewCallId]);
+    if (r.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
+    if (r.rows[0].poster_id !== userId) throw new AppError(403, 'Only the person who posted this crew call can attach a brief.', 'FORBIDDEN');
+    if (r.rows[0].status !== 'OPEN') throw new AppError(400, 'This crew call is closed, so it can\'t be edited.', 'CREW_CALL_CLOSED');
+  }
+
+  async briefInit(userId: string, crewCallId: string, data: { name: string; mime: string; bytes: number }) {
+    await this.ownOpenCall(userId, crewCallId);
+    await consumeDaily('brief_uploads', userId, BRIEF_UPLOADS_PER_DAY, `You've uploaded ${BRIEF_UPLOADS_PER_DAY} brief files today. Try again tomorrow.`);
+    const ext = (data.name.match(/\.([A-Za-z0-9]{1,8})$/)?.[1] || 'bin').toLowerCase();
+    const key = `briefs/${crewCallId}/${uuidv4()}.${ext}`;
+    const upload = await getStorage('private').presignPost(key, { maxBytes: MAX_BRIEF_BYTES, contentType: data.mime, expiresSeconds: 600 });
+    return { key, upload, max_bytes: MAX_BRIEF_BYTES, expires_in: 600 };
+  }
+
+  async briefComplete(userId: string, crewCallId: string, key: string, name: string, mime: string) {
+    await this.ownOpenCall(userId, crewCallId);
+    if (!key.startsWith(`briefs/${crewCallId}/`)) {
+      throw new AppError(400, 'That upload doesn\'t belong to this crew call.', 'INVALID_KEY');
+    }
+    const priv = getStorage('private');
+    const reject = async (message: string, code: string): Promise<never> => {
+      await priv.delete(key).catch(() => {});
+      throw new AppError(400, message, code);
+    };
+    const head = await priv.head(key);
+    if (!head) throw new AppError(400, 'We didn\'t receive that file. Upload it again.', 'UPLOAD_MISSING');
+    if (head.size > MAX_BRIEF_BYTES) await reject('That file is over the 15 MB limit.', 'FILE_TOO_LARGE');
+    const first = await priv.getRange(key, 0, 11).catch(() => Buffer.alloc(0));
+    if (!magicMatches(mime, first)) await reject('That file is not the type it says it is.', 'INVALID_FILE_TYPE');
+    const previous = await query(`SELECT brief_file_key FROM crew_calls WHERE id = $1`, [crewCallId]);
+    await query(
+      `UPDATE crew_calls SET brief_file_key = $2, brief_file_name = $3, updated_at = NOW() WHERE id = $1`,
+      [crewCallId, key, name]
+    );
+    const old = previous.rows[0]?.brief_file_key;
+    if (old && old !== key) await priv.delete(old).catch(() => {});
+    return this.getCrewCallById(crewCallId);
+  }
+
+  /** Signed GET (300 s) for any signed-in user. The call itself is public, so its brief is too. */
+  async briefUrl(crewCallId: string) {
+    const r = await query(`SELECT brief_file_key, brief_file_name FROM crew_calls WHERE id = $1`, [crewCallId]);
+    if (r.rows.length === 0) throw new AppError(404, 'We couldn\'t find that crew call.', 'NOT_FOUND');
+    if (!r.rows[0].brief_file_key) throw new AppError(404, 'This crew call has no brief file.', 'NOT_FOUND');
+    const url = await getStorage('private').presignGet(r.rows[0].brief_file_key, 300);
+    return { url, name: r.rows[0].brief_file_name, expires_in: 300 };
   }
 
   async removeAvailability(userId: string, availabilityId: string) {
