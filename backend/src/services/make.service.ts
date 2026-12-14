@@ -20,7 +20,7 @@ const TASK_COLS = `t.id, t.team_id, t.channel_id, t.title, t.description, t.stat
   t.due_date::text AS due_date, t.shoot_day_id, t.position, t.created_by, t.created_at, t.updated_at,
   u.full_name AS assignee_name`;
 const DAY_COLS = `id, team_id, shoot_date::text AS shoot_date, title, call_time::text AS call_time,
-  wrap_time::text AS wrap_time, location_name, address, notes, status, created_by, created_at, updated_at`;
+  wrap_time::text AS wrap_time, location_name, address, notes, status, wrapped_at, created_by, created_at, updated_at`;
 const SHEET_COLS = `id, shoot_day_id, team_id, general_call_time::text AS general_call_time, hospital_name,
   hospital_address, emergency_contact, weather_note, scenes, notes, status, version, published_at, created_at, updated_at`;
 const CALL_COLS = `id, team_id, title, starts_at, duration_min, join_url, provider, notes, status, ics_uid,
@@ -237,7 +237,7 @@ export class MakeService {
     await requireActiveMember(teamId, userId);
     const r = await query(
       `SELECT d.id, d.team_id, d.shoot_date::text AS shoot_date, d.title, d.call_time::text AS call_time,
-              d.wrap_time::text AS wrap_time, d.location_name, d.address, d.notes, d.status, d.created_by, d.created_at, d.updated_at,
+              d.wrap_time::text AS wrap_time, d.location_name, d.address, d.notes, d.status, d.wrapped_at, d.created_by, d.created_at, d.updated_at,
               (s.id IS NOT NULL AND (s.status = 'published' OR $2 = p.owner_id)) AS has_call_sheet,
               CASE WHEN s.status = 'published' OR $2 = p.owner_id THEN s.status END AS call_sheet_status
        FROM make_shoot_days d

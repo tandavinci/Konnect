@@ -222,6 +222,21 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   await keep('make_messages', send('get', `/make/teams/${tid}/messages?channel_id=${chans.data[0].id}`, dop));
   await keep('err_make_announcements', send('post', `/make/teams/${tid}/messages`, dop, { message_text: 'hi', channel_id: announcements }));
   await keep('make_channel_read', send('post', `/make/teams/${tid}/channels/${chans.data[0].id}/read`, dop));
+  // Workspaces: department channels, set cards, acknowledgments, slash commands
+  const sheetChan = chans.data.find((c: any) => c.slug === 'call-sheets-and-locations').id;
+  const gearChan = chans.data.find((c: any) => c.slug === 'camera-and-lighting').id;
+  const slash = (token: string, text: string, channel: string) => send('post', `/make/teams/${tid}/messages`, token, { message_text: text, channel_id: channel });
+  const card = await keep('ws_callsheet', slash(dir, '/callsheet 06:30 Film City Gate 2 @19.1663,72.8526', sheetChan));
+  await keep('err_ws_callsheet_member', slash(dop, '/callsheet 06:30 Gate', sheetChan));
+  await keep('err_ws_callsheet_format', slash(dir, '/callsheet soon', sheetChan));
+  await keep('ws_ack', send('post', `/teams/${tid}/messages/${card.data.id}/ack`, dop));
+  await keep('ws_ack_again', send('post', `/teams/${tid}/messages/${card.data.id}/ack`, dop));
+  await keep('err_ws_ack_not_member', send('post', `/teams/${tid}/messages/${card.data.id}/ack`, await world.zeroRavesToken()));
+  await keep('ws_sheet_messages', send('get', `/make/teams/${tid}/messages?channel_id=${sheetChan}`, dop));
+  await keep('ws_gear', slash(dop, '/gear 2 C-stands and a 4x4 floppy', gearChan));
+  await keep('err_ws_gear_empty', slash(dop, '/gear', gearChan));
+  await keep('err_ws_wrap_member', slash(dop, '/wrap', sheetChan));
+  await keep('ws_wrap', slash(dir, '/wrap', sheetChan));
   const task = await keep('make_task_create', send('post', `/make/teams/${tid}/tasks`, dop, { title: 'Book the lens kit', assignee_id: dirId, priority: 'high', due_date: day(3) }));
   await keep('make_tasks', send('get', `/make/teams/${tid}/tasks?status=todo`, dop));
   await keep('make_task_update', send('patch', `/make/teams/${tid}/tasks/${task.data.id}`, dir, { status: 'doing' }));

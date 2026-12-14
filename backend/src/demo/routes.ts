@@ -34,6 +34,7 @@ import {
   createTeamSchema,
   createTeamFromCrewCallSchema,
   teamMessageSchema,
+  teamMessageParamsSchema,
   addTeamMemberSchema,
 } from '../validators/team.validators';
 import {
@@ -740,7 +741,7 @@ interface DemoTeam {
   status: string; project_start: string | null; project_end: string | null; location: string | null; created_at: string;
 }
 interface DemoMember { id: string; team_id: string; user_id: string; role: string; status: string; joined_at: string }
-interface DemoTeamMessage { id: string; team_id: string; sender_id: string; message_text: string; message_type: string; created_at: string; channel_id?: string }
+interface DemoTeamMessage { id: string; team_id: string; sender_id: string; message_text: string; message_type: string; created_at: string; channel_id?: string; card?: Record<string, unknown> | null; pinned_at?: string | null }
 
 const demoTeams: DemoTeam[] = [
   {
@@ -1146,10 +1147,15 @@ function teamMemberRows(teamId: string) {
     });
 }
 
-function messageRow(m: DemoTeamMessage) {
-  return { ...m, channel_id: m.channel_id || generalChannelId(m.team_id), sender_name: demoUsers.find((u) => u.id === m.sender_id)?.full_name ?? null };
+const demoAcks = new Map<string, Set<string>>(); // message id -> user ids
+const gearAlertsToday = new Map<string, number>(); // no Redis in demo mode: a plain per-user counter
+function messageRow(m: DemoTeamMessage, viewerId?: string) {
+  const acks = demoAcks.get(m.id);
+  return {
+    ...m, card: m.card ?? null, pinned_at: m.pinned_at ?? null, ack_count: acks?.size ?? 0, acked_by_me: !!viewerId && !!acks?.has(viewerId),
+    channel_id: m.channel_id || generalChannelId(m.team_id), sender_name: demoUsers.find((u) => u.id === m.sender_id)?.full_name ?? null,
+  };
 }
-
 function isActiveMember(teamId: string, userId: string) {
   return demoTeamMembers.some((m) => m.team_id === teamId && m.user_id === userId && m.status === 'active');
 }
@@ -1158,6 +1164,51 @@ function addTeamMessage(teamId: string, senderId: string, text: string, type: st
   const msg: DemoTeamMessage = { id: randomUUID(), team_id: teamId, sender_id: senderId, message_text: text, message_type: type, created_at: nowIso(), channel_id: channelId || generalChannelId(teamId) };
   demoTeamMessages.push(msg);
   return msg;
+}
+/** Same rules as teamService.sendMessage: read-only channels, /callsheet, /wrap, /gear. Answers on res. */
+function postDemoMessage(res: Response, user: { id: string; full_name: string }, teamId: string, text: string, channelId?: string) {
+  const channel = channelId ? channelsFor(teamId).find((c) => c.id === channelId) : channelsFor(teamId)[0];
+  if (!channel) return notFound(res, 'We couldn\'t find that channel.');
+  const isOwner = demoTeams.find((t) => t.id === teamId)?.owner_id === user.id;
+  if ((channel.kind === 'announcements' || channel.is_readonly) && !isOwner) return forbidden(res, `Only the team owner can post in #${channel.name}.`);
+  const bad = (message: string) => res.status(400).json({ error: { code: 'VALIDATION_ERROR', message } });
+  const m = /^\/(callsheet|wrap|gear)(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  if (!m) return void res.status(201).json({ data: messageRow(addTeamMessage(teamId, user.id, text, 'text', channel.id), user.id) });
+  const command = m[1].toLowerCase();
+  const args = (m[2] || '').trim();
+  const others = demoTeamMembers.filter((x) => x.team_id === teamId && x.status === 'active' && x.user_id !== user.id).map((x) => x.user_id);
+  const finish = (msg: DemoTeamMessage, card: Record<string, unknown>, pinned = false) => {
+    msg.card = card;
+    msg.pinned_at = pinned ? nowIso() : null;
+    return void res.status(201).json({ data: messageRow(msg, user.id) });
+  };
+  if (command === 'gear') {
+    if (!args) return bad('Say what you need, for example: /gear 2 C-stands and a 4x4 floppy');
+    if (args.length > 300) return bad('Keep the gear request under 300 characters.');
+    const used = (gearAlertsToday.get(user.id) || 0) + 1;
+    if (used > 10) return void res.status(429).json({ error: { code: 'DAILY_LIMIT_REACHED', message: 'You\'ve sent 10 gear alerts today. Try again tomorrow.' } });
+    gearAlertsToday.set(user.id, used);
+    for (const id of others) notify(id, 'TEAM_GEAR_REQUEST', `Gear needed in #${channel.name}`, args, { teamId, team_id: teamId, channelId: channel.id, type: 'TEAM_GEAR_REQUEST' });
+    return finish(addTeamMessage(teamId, user.id, `Gear needed: ${args}`, 'gear_alert', channel.id), { text: args });
+  }
+  if (!isOwner) return forbidden(res, `Only the team owner can use /${command}.`);
+  if (command === 'callsheet') {
+    const cs = /^(\d{1,2}):(\d{2})\s+(.+?)(?:\s+@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?))?$/.exec(args);
+    const hh = cs ? Number(cs[1]) : -1;
+    const mm = cs ? Number(cs[2]) : -1;
+    const lat = cs && cs[4] !== undefined ? Number(cs[4]) : null;
+    const lng = cs && cs[5] !== undefined ? Number(cs[5]) : null;
+    const badPin = lat !== null && (lat < -90 || lat > 90 || (lng as number) < -180 || (lng as number) > 180);
+    if (!cs || hh > 23 || mm > 59 || badPin || cs[3].length > 200) {
+      return bad('Use /callsheet HH:MM place, optionally ending with @lat,lng. Example: /callsheet 06:30 Film City Gate 2 @19.1663,72.8526');
+    }
+    const callTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    for (const id of others) notify(id, 'TEAM_CALLSHEET', `Call ${callTime}: ${cs[3]}`, 'Open the call-sheet card and tap Got it.', { teamId, team_id: teamId, channelId: channel.id, type: 'TEAM_CALLSHEET' });
+    return finish(addTeamMessage(teamId, user.id, `Call ${callTime} at ${cs[3]}`, 'callsheet_card', channel.id),
+      { call_time: callTime, place: cs[3], latitude: lat, longitude: lng, shoot_date: nowIso().slice(0, 10) }, true);
+  }
+  const wrapped = wrapToday(teamId, user.id);
+  return finish(addTeamMessage(teamId, user.id, `Wrapped for ${wrapped.shoot_date}.`, 'wrap_card', channel.id), wrapped);
 }
 
 router.get('/teams', (req: Request, res: Response) => {
@@ -1248,7 +1299,7 @@ router.get('/teams/:teamId/messages', (req: Request, res: Response) => {
   const limit = Math.min(100, parseInt(String(req.query.limit || '50'), 10) || 50);
   const general = generalChannelId(req.params.teamId);
   const channelId = String(req.query.channel_id || general);
-  const rows = demoTeamMessages.filter((m) => m.team_id === req.params.teamId && (m.channel_id || general) === channelId).slice(-limit).map(messageRow);
+  const rows = demoTeamMessages.filter((m) => m.team_id === req.params.teamId && (m.channel_id || general) === channelId).slice(-limit).map((m) => messageRow(m, user.id));
   res.json({ data: rows });
 });
 
@@ -1256,10 +1307,18 @@ router.post('/teams/:teamId/messages', validate(teamMessageSchema, 'body'), (req
   const user = requireUser(req, res);
   if (!user) return;
   if (!isActiveMember(req.params.teamId, user.id)) return forbidden(res, 'You\'re not on this team.');
-  const channel = req.body.channel_id ? channelsFor(req.params.teamId).find((c) => c.id === req.body.channel_id) : channelsFor(req.params.teamId)[0];
-  if (!channel) return notFound(res, 'We couldn\'t find that channel.');
-  if (channel.kind === 'announcements' && demoTeams.find((t) => t.id === req.params.teamId)?.owner_id !== user.id) return forbidden(res, 'Only the team owner can post in #announcements.');
-  res.status(201).json({ data: messageRow(addTeamMessage(req.params.teamId, user.id, req.body.message_text, 'text', channel.id)) });
+  postDemoMessage(res, user, req.params.teamId, req.body.message_text, req.body.channel_id);
+});
+router.post('/teams/:teamId/messages/:messageId/ack', validate(teamMessageParamsSchema, 'params'), (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  if (!isActiveMember(req.params.teamId, user.id)) return forbidden(res, 'You\'re not on this team.');
+  const msg = demoTeamMessages.find((m) => m.id === req.params.messageId && m.team_id === req.params.teamId && m.message_type === 'callsheet_card');
+  if (!msg) return notFound(res, 'We couldn\'t find that call-sheet card.');
+  const set = demoAcks.get(msg.id) || new Set<string>();
+  set.add(user.id);
+  demoAcks.set(msg.id, set);
+  res.json({ data: { message_id: msg.id, acked: true, ack_count: set.size } });
 });
 
 router.post('/teams/:teamId/members', validate(addTeamMemberSchema, 'body'), (req: Request, res: Response) => {
@@ -1301,7 +1360,7 @@ router.delete('/teams/:teamId/members/:userId', (req: Request, res: Response) =>
 
 import { mountSocialRoutes } from './social';
 import { demoMediaFor, mountMediaRoutes, seedDemoMedia } from './media';
-import { channelsFor, generalChannelId, mountMakeRoutes } from './make';
+import { channelsFor, generalChannelId, mountMakeRoutes, wrapToday } from './make';
 mountMediaRoutes(router, { requireUser });
 mountMakeRoutes(router, {
   requireUser,
@@ -1313,6 +1372,7 @@ mountMakeRoutes(router, {
   messages: () => demoTeamMessages,
   addMessage: addTeamMessage,
   messageRow,
+  postMessage: postDemoMessage,
   seedTeam: { id: demoTeams[0].id, ownerId: demoTeams[0].owner_id, memberIds: demoTeamMembers.filter((m) => m.team_id === demoTeams[0].id && m.user_id !== demoTeams[0].owner_id).map((m) => m.user_id) },
 });
 mountSocialRoutes(router, {
@@ -1381,4 +1441,5 @@ mountSocialRoutes(router, {
 })();
 
 export default router;
+
 

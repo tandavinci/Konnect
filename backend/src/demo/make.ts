@@ -15,8 +15,8 @@ import {
 import { teamMessageSchema } from '../validators/team.validators';
 import { buildIcs, googleTemplateUrl, providerForUrl } from '../utils/ics';
 
-interface Channel { id: string; team_id: string; slug: string; name: string; kind: string; archived_at: string | null; created_at: string }
-interface Day { id: string; team_id: string; shoot_date: string; title: string; call_time: string | null; wrap_time: string | null; location_name: string | null; address: string | null; notes: string | null; status: string; created_by: string; created_at: string; updated_at: string }
+interface Channel { id: string; team_id: string; slug: string; name: string; kind: string; is_readonly: boolean; allowed_departments: string[]; archived_at: string | null; created_at: string }
+interface Day { id: string; team_id: string; shoot_date: string; title: string; call_time: string | null; wrap_time: string | null; location_name: string | null; address: string | null; notes: string | null; status: string; wrapped_at: string | null; created_by: string; created_at: string; updated_at: string }
 interface Sheet { id: string; shoot_day_id: string; team_id: string; general_call_time: string | null; hospital_name: string | null; hospital_address: string | null; emergency_contact: string | null; weather_note: string | null; scenes: unknown[]; notes: string | null; status: string; version: number; published_at: string | null; created_at: string; updated_at: string; entries: any[] }
 interface Call { id: string; team_id: string; title: string; starts_at: string; duration_min: number; join_url: string; provider: string; notes: string | null; status: string; ics_uid: string; sequence: number; created_by: string; created_at: string; updated_at: string }
 
@@ -35,11 +35,30 @@ const time = (t?: string | null) => (t ? (t.length === 5 ? `${t}:00` : t) : null
 
 export function channelsFor(teamId: string): Channel[] {
   if (!channels.some((c) => c.team_id === teamId)) {
-    for (const [slug, kind] of [['general', 'general'], ['announcements', 'announcements']] as const) {
-      channels.push({ id: randomUUID(), team_id: teamId, slug, name: slug, kind, archived_at: null, created_at: nowIso() });
+    const starter: Array<[string, string, string, string[]]> = [
+      ['general', 'general', 'general', []],
+      ['announcements', 'general-announcements', 'announcements', []],
+      ['call-sheets-and-locations', 'call-sheets-and-locations', 'department', []],
+      ['camera-and-lighting', 'camera-and-lighting', 'department', ['Camera']],
+      ['sound-and-art', 'sound-and-art', 'department', ['Sound', 'Art']],
+      ['dailies-and-files', 'dailies-and-files', 'department', []],
+    ];
+    for (const [slug, name, kind, depts] of starter) {
+      channels.push({ id: randomUUID(), team_id: teamId, slug, name, kind, is_readonly: kind === 'announcements', allowed_departments: depts, archived_at: null, created_at: nowIso() });
     }
   }
   return channels.filter((c) => c.team_id === teamId);
+}
+/** Mark today's shoot day shot, creating it when the team has none (what /wrap does). */
+export function wrapToday(teamId: string, userId: string): { shoot_day_id: string; shoot_date: string } {
+  const today = nowIso().slice(0, 10);
+  const open = days.filter((d) => d.team_id === teamId && d.shoot_date === today && d.status !== 'cancelled');
+  if (open.length === 0) {
+    days.push({ id: randomUUID(), team_id: teamId, shoot_date: today, title: 'Shoot day', call_time: null, wrap_time: null, location_name: null, address: null, notes: null, status: 'shot', wrapped_at: nowIso(), created_by: userId, created_at: nowIso(), updated_at: nowIso() });
+    return { shoot_day_id: days[days.length - 1].id, shoot_date: today };
+  }
+  for (const d of open) { d.status = 'shot'; d.wrapped_at = nowIso(); d.updated_at = nowIso(); }
+  return { shoot_day_id: open[0].id, shoot_date: today };
 }
 export const generalChannelId = (teamId: string) => channelsFor(teamId).find((c) => c.kind === 'general')!.id;
 
@@ -52,7 +71,9 @@ export interface MakeCtx {
   notify: (userId: string, type: string, title: string, body: string, data: Record<string, unknown>) => void;
   messages: () => Array<{ id: string; team_id: string; sender_id: string; message_text: string; message_type: string; created_at: string; channel_id?: string }>;
   addMessage: (teamId: string, senderId: string, text: string, type: string, channelId?: string) => any;
-  messageRow: (m: any) => any;
+  messageRow: (m: any, viewerId?: string) => any;
+  /** Send a message with read-only and slash-command rules; answers on res. */
+  postMessage: (res: Response, user: any, teamId: string, text: string, channelId?: string) => void;
   /** Sample data for the seeded demo team. */
   seedTeam: { id: string; ownerId: string; memberIds: string[] };
 }
@@ -67,7 +88,7 @@ export function mountMakeRoutes(router: Router, ctx: MakeCtx) {
     if (seeded.has(s.id)) return;
     seeded.add(s.id);
     channelsFor(s.id);
-    const d1: Day = { id: randomUUID(), team_id: s.id, shoot_date: inDays(6), title: 'Day 1: Film City, interiors', call_time: '06:30:00', wrap_time: '19:00:00', location_name: 'Film City, Stage 3', address: 'Goregaon East, Mumbai', notes: 'Unit lunch at 13:00.', status: 'planned', created_by: s.ownerId, created_at: nowIso(), updated_at: nowIso() };
+    const d1: Day = { id: randomUUID(), team_id: s.id, shoot_date: inDays(6), title: 'Day 1: Film City, interiors', call_time: '06:30:00', wrap_time: '19:00:00', location_name: 'Film City, Stage 3', address: 'Goregaon East, Mumbai', notes: 'Unit lunch at 13:00.', status: 'planned', wrapped_at: null, created_by: s.ownerId, created_at: nowIso(), updated_at: nowIso() };
     const d2: Day = { ...d1, id: randomUUID(), shoot_date: inDays(7), title: 'Day 2: Marine Drive, dawn', call_time: '04:30:00', wrap_time: '12:00:00', location_name: 'Marine Drive', address: 'Mumbai', notes: null };
     days.push(d1, d2);
     sheets.push({
@@ -125,7 +146,7 @@ export function mountMakeRoutes(router: Router, ctx: MakeCtx) {
     const user = owner(req, res, 'Only the team owner can create channels.'); if (!user) return;
     const slug = String(req.body.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     if (channelsFor(req.params.teamId).some((c) => c.slug === slug)) return err(res, 409, 'DUPLICATE', 'A channel with that name already exists.');
-    const c: Channel = { id: randomUUID(), team_id: req.params.teamId, slug, name: slug, kind: 'custom', archived_at: null, created_at: nowIso() };
+    const c: Channel = { id: randomUUID(), team_id: req.params.teamId, slug, name: slug, kind: 'custom', is_readonly: false, allowed_departments: [], archived_at: null, created_at: nowIso() };
     channels.push(c);
     res.status(201).json({ data: { ...c, unread_count: 0 } });
   });
@@ -142,15 +163,12 @@ export function mountMakeRoutes(router: Router, ctx: MakeCtx) {
     const channelId = (req.query.channel_id as string) || generalChannelId(teamId);
     if (!find(channelsFor(teamId), teamId, channelId)) return err(res, 404, 'NOT_FOUND', 'We couldn\'t find that channel.');
     const limit = Math.min(100, parseInt(String(req.query.limit || '50'), 10) || 50);
-    res.json({ data: ctx.messages().filter((m) => m.team_id === teamId && (m.channel_id || generalChannelId(teamId)) === channelId).slice(-limit).map(ctx.messageRow) });
+    res.json({ data: ctx.messages().filter((m) => m.team_id === teamId && (m.channel_id || generalChannelId(teamId)) === channelId).slice(-limit).map((m) => ctx.messageRow(m, user.id)) });
   });
   router.post(`${T}/messages`, tp, validate(teamMessageSchema), (req, res) => {
     const user = member(req, res); if (!user) return;
     const teamId = req.params.teamId;
-    const ch = req.body.channel_id ? find(channelsFor(teamId), teamId, req.body.channel_id) : channelsFor(teamId)[0];
-    if (!ch) return err(res, 404, 'NOT_FOUND', 'We couldn\'t find that channel.');
-    if (ch.kind === 'announcements' && ctx.teamOwner(teamId) !== user.id) return err(res, 403, 'FORBIDDEN', 'Only the team owner can post in #announcements.');
-    res.status(201).json({ data: ctx.messageRow(ctx.addMessage(teamId, user.id, req.body.message_text, 'text', ch.id)) });
+    ctx.postMessage(res, user, teamId, req.body.message_text, req.body.channel_id);
   });
 
   // Tasks
@@ -213,7 +231,7 @@ export function mountMakeRoutes(router: Router, ctx: MakeCtx) {
     const d = req.body;
     const day: Day = {
       id: randomUUID(), team_id: req.params.teamId, shoot_date: d.shoot_date, title: d.title, call_time: time(d.call_time), wrap_time: time(d.wrap_time),
-      location_name: d.location_name || null, address: d.address || null, notes: d.notes || null, status: d.status || 'planned', created_by: user.id, created_at: nowIso(), updated_at: nowIso(),
+      location_name: d.location_name || null, address: d.address || null, notes: d.notes || null, status: d.status || 'planned', wrapped_at: null, created_by: user.id, created_at: nowIso(), updated_at: nowIso(),
     };
     days.push(day);
     res.status(201).json({ data: day });
