@@ -97,6 +97,23 @@ describe('demo showcase', () => {
     expect(ics.text).toContain('BEGIN:VCALENDAR');
   });
 
+  it('seeds crew calls with briefs, screening questions and an application with answers', async () => {
+    const token = await login('studio@demo.com');
+    const list = (await get(token, '/crew-calls')).body.data.data as any[];
+    const withBrief = list.filter((c) => c.project_type && c.screening_questions.length > 0);
+    expect(withBrief.length).toBe(2);
+    const ad = list.find((c) => c.id === 'cc-1111');
+    expect(ad).toMatchObject({ project_type: 'Commercial', shift_hours: 12 });
+    expect(ad.production_gear.length).toBeGreaterThan(0);
+    expect(ad.required_equipment.length).toBeGreaterThan(0);
+    // The call's poster sees the seeded answers; the brief upload says plainly it cannot receive a file here.
+    const poster = await login('studio@demo.com');
+    const apps = (await get(poster, '/crew-calls/cc-1111/applications')).body.data as any[];
+    expect(apps[0].answers.length).toBe(2);
+    const init = await request(app).post(`${API}/crew-calls/cc-1111/brief/init`).set('Authorization', `Bearer ${poster}`)
+      .send({ name: 'lookbook.pdf', mime: 'application/pdf', bytes: 1000 });
+    expect(init.status).toBe(201);
+  });
   it('applies the preview boost only when the demo flag is sent, and says so', async () => {
     const token = await login('editor@demo.com');
     const plain = (await get(token, '/feed?limit=50')).body.data.items as { type: string; reason: { text: string } }[];

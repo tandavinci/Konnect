@@ -159,6 +159,7 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   const job = await keep('job_create', send('post', '/jobs', dir, {
     title: 'Editor for a two-week short', description: 'Footage is shot and synced. Rough cut in a week.',
     target_craft_id: world.craftId, location: 'Remote', budget_range: 'Rs 50,000',
+    project_type: 'Short', shift_hours: 8, overtime_policy: 'Paid by the hour', perks: ['food'],
   }));
   await keep('jobs_list', send('get', '/jobs'));
   await keep('job_detail', send('get', `/jobs/${job.data.id}`));
@@ -168,11 +169,14 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
     target_craft_id: world.craftId, required_skills: ['Natural Light'], required_equipment: ['RED Komodo'],
     start_date: day(10), end_date: day(12), location_city: 'Mumbai', location_state: 'Maharashtra',
     radius_km: 40, day_rate: '9000 INR', urgency: 'normal',
+    project_type: 'Commercial', shift_hours: 12, overtime_policy: '1.5x after 12 hours', perks: ['travel', 'food'],
+    production_gear: ['Grip truck'], screening_questions: [{ text: 'Do you own the kit?' }, { text: 'Can you travel on 24h notice?' }],
   }));
   const callId: string = call.data.id;
   await keep('crewcall_list', send('get', '/crew-calls'));
   await keep('crewcall_detail', send('get', `/crew-calls/${callId}`));
-  await keep('crewcall_update', send('put', `/crew-calls/${callId}`, dir, { day_rate: '9500 INR' }));
+  await keep('crewcall_update', send('put', `/crew-calls/${callId}`, dir, { day_rate: '9500 INR', shift_hours: 8, perks: ['stay'] }));
+  await keep('err_crewcall_questions_max', send('put', `/crew-calls/${callId}`, dir, { screening_questions: [1, 2, 3, 4].map((n) => ({ text: `Question ${n}` })) }));
 
   // Profile tags for the applicant (also feed the matching preview)
   await keep('skill_add', send('post', '/crew-calls/profile/skills', dop, { skill_name: 'Gimbal Operation', category: 'technical' }));
@@ -184,9 +188,18 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   }));
   await keep('availability_list', send('get', '/crew-calls/profile/availability', dop));
 
+  await keep('brief_init', send('post', `/crew-calls/${callId}/brief/init`, dir, { name: 'lookbook.pdf', mime: 'application/pdf', bytes: 1000 }));
+  await keep('err_brief_type', send('post', `/crew-calls/${callId}/brief/init`, dir, { name: 'clip.mp4', mime: 'video/mp4', bytes: 1000 }));
+  await keep('err_brief_forbidden', send('post', `/crew-calls/${callId}/brief/init`, dop, { name: 'lookbook.pdf', mime: 'application/pdf', bytes: 1000 }));
+  await keep('err_brief_missing', send('post', `/crew-calls/${callId}/brief/complete`, dir, { key: `briefs/${callId}/${world.missingId}.pdf`, name: 'lookbook.pdf', mime: 'application/pdf' }));
+  await keep('err_brief_url_none', send('get', `/crew-calls/${callId}/brief/url`, dop));
   await keep('matches', send('get', `/crew-calls/${callId}/matches`, dir));
 
-  const applied = await keep('apply', send('post', `/crew-calls/${callId}/apply`, dop, { day_rate: '9000 INR', note: 'I own the kit.' }));
+  await keep('err_apply_answers_required', send('post', `/crew-calls/${callId}/apply`, dop, { note: 'No answers' }));
+  const applied = await keep('apply', send('post', `/crew-calls/${callId}/apply`, dop, {
+    day_rate: '9000 INR', note: 'I own the kit.',
+    answers: [{ question_id: 'q1', answer: 'Yes, full kit.' }, { question_id: 'q2', answer: 'Yes.' }],
+  }));
   await keep('my_applications', send('get', '/crew-calls/my/applications', dop));
   const apps = await keep('applications', send('get', `/crew-calls/${callId}/applications`, dir));
   await keep('respond', send('patch', `/crew-calls/applications/${applied.data.id}`, dir, { accept: true }));

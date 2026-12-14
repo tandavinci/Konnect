@@ -19,6 +19,9 @@ import {
   applyToCrewCallSchema,
   respondToApplicationSchema,
   updateCrewCallSchema,
+  briefInitSchema,
+  briefCompleteSchema,
+  MAX_BRIEF_BYTES,
 } from '../validators/crewcall.validators';
 import { updateSettingsSchema } from '../validators/settings.validators';
 import { startVerificationSchema, stubCompleteSchema } from '../validators/verification.validators';
@@ -80,6 +83,9 @@ function jobBase(j: any) {
     id: j.id, poster_id: j.poster_id, target_craft_id: j.target_craft_id, title: j.title, description: j.description,
     location: j.location ?? null, budget_range: j.budget_range ?? null, status: j.status,
     created_at: j.created_at, updated_at: j.updated_at ?? j.created_at,
+    project_type: (j.project_type ?? null) as string | null, shift_hours: (j.shift_hours ?? null) as number | null,
+    overtime_policy: (j.overtime_policy ?? null) as string | null, perks: (j.perks ?? []) as string[],
+    brief_file_key: null as string | null,
   };
 }
 
@@ -411,6 +417,7 @@ router.post('/jobs', validate(createJobSchema, 'body'), (req: Request, res: Resp
     target_craft_id: b.target_craft_id, target_craft: craft?.craft_name ?? null, department: craft?.department ?? null,
     title: b.title, description: b.description, location: b.location || null, budget_range: b.budget_range || null,
     status: 'OPEN', comment_count: 0, created_at: now,
+    project_type: b.project_type ?? null, shift_hours: b.shift_hours ?? null, overtime_policy: b.overtime_policy ?? null, perks: b.perks || [],
   };
   demoJobs.push(newJob as any);
   res.status(201).json({ data: jobBase(newJob) });
@@ -627,6 +634,10 @@ function makeCall(seed: {
   id: string; poster: number; title: string; description: string; craft: number;
   skills: string[]; gear: string[]; start: string; end: string; city: string; state: string;
   radius: number; rate: string; urgency: string; created: string;
+  brief?: {
+    project_type?: string; shift_hours?: number; overtime_policy?: string; perks?: string[]; production_gear?: string[];
+    questions?: string[];
+  };
 }) {
   return {
     id: seed.id,
@@ -650,6 +661,14 @@ function makeCall(seed: {
     created_at: new Date(seed.created).toISOString(),
     updated_at: new Date(seed.created).toISOString(),
     expires_at: new Date(`${seed.end}T00:00:00Z`).toISOString() as string | null,
+    project_type: (seed.brief?.project_type ?? null) as string | null,
+    shift_hours: (seed.brief?.shift_hours ?? null) as number | null,
+    overtime_policy: (seed.brief?.overtime_policy ?? null) as string | null,
+    perks: seed.brief?.perks ?? ([] as string[]),
+    production_gear: seed.brief?.production_gear ?? ([] as string[]),
+    screening_questions: (seed.brief?.questions ?? []).map((text, i) => ({ id: `q${i + 1}`, text })),
+    brief_file_name: null as string | null,
+    has_brief: false,
   };
 }
 
@@ -660,6 +679,11 @@ const demoCrewCalls = [
     description: 'Ad film shoot tomorrow at a studio in Andheri East. We need a gaffer who owns an ARRI SkyPanel S60 kit and can run DMX. 12-hour day, call time 7am.',
     craft: 5, skills: ['Lighting Design', 'DMX Programming', 'Studio Lighting'], gear: ['ARRI SkyPanel S60', 'DMX Controller'],
     start: '2026-08-07', end: '2026-08-07', city: 'Mumbai', state: 'Maharashtra', radius: 30, rate: '8000 INR', urgency: 'urgent', created: '2026-08-05',
+    brief: {
+      project_type: 'Commercial', shift_hours: 12, overtime_policy: '1.5x after 12 hours, paid with the day',
+      perks: ['food'], production_gear: ['Stands and flags', 'Generator'],
+      questions: ['Do you own the SkyPanel S60 kit, or are you renting it?', 'Can you be on set by 7am tomorrow?'],
+    },
   }),
   makeCall({
     id: 'cc-2222', poster: 0,
@@ -667,6 +691,11 @@ const demoCrewCalls = [
     description: 'Music video in the Western Ghats, three days. We need a licensed drone pilot with a DJI Mavic 3 or Inspire 2, comfortable on hill terrain. Bring spare batteries and ND filters.',
     craft: 4, skills: ['Drone Piloting', 'Aerial Cinematography', 'Licensed Pilot'], gear: ['DJI Mavic 3', 'ND Filters'],
     start: '2026-08-15', end: '2026-08-17', city: 'Pune', state: 'Maharashtra', radius: 100, rate: '12000 INR', urgency: 'normal', created: '2026-08-01',
+    brief: {
+      project_type: 'Music Video', shift_hours: 8, overtime_policy: 'Overtime is flat Rs 1,500 per extra hour',
+      perks: ['travel', 'stay', 'food'], production_gear: ['Batteries charging station'],
+      questions: ['Which drone licence do you hold, and is it current?'],
+    },
   }),
   makeCall({
     id: 'cc-3333', poster: 2,
@@ -682,10 +711,15 @@ type DemoCall = ReturnType<typeof makeCall>;
 interface DemoApplication {
   id: string; crew_call_id: string; applicant_id: string; day_rate: string | null; note: string | null;
   status: string; applied_at: string; responded_at: string | null;
+  answers: { question_id: string; question: string; answer: string }[];
 }
 
 const demoApplications: DemoApplication[] = [
-  { id: 'app-1', crew_call_id: 'cc-1111', applicant_id: demoUsers[1].id, day_rate: '10000 INR', note: 'I have the exact gear needed.', status: 'pending', applied_at: new Date('2026-08-05').toISOString(), responded_at: null },
+  { id: 'app-1', crew_call_id: 'cc-1111', applicant_id: demoUsers[1].id, day_rate: '10000 INR', note: 'I have the exact gear needed.', status: 'pending', applied_at: new Date('2026-08-05').toISOString(), responded_at: null,
+    answers: [
+      { question_id: 'q1', question: 'Do you own the SkyPanel S60 kit, or are you renting it?', answer: 'I own two S60s and a DMX controller.' },
+      { question_id: 'q2', question: 'Can you be on set by 7am tomorrow?', answer: 'Yes, I can be there by 6:30.' },
+    ] },
 ];
 
 const demoSkills: any[] = [
@@ -926,6 +960,11 @@ router.post('/crew-calls', validate(createCrewCallSchema, 'body'), (req: Request
     location_coordinates: null as string | null, radius_km: d.radius_km || 50, day_rate: d.day_rate || null,
     budget_notes: d.budget_notes || null, status: 'OPEN', urgency: d.urgency || 'normal', max_applicants: 20,
     created_at: now, updated_at: now, expires_at: new Date(`${d.end_date}T00:00:00Z`).toISOString() as string | null,
+    project_type: (d.project_type ?? null) as string | null, shift_hours: (d.shift_hours ?? null) as number | null,
+    overtime_policy: (d.overtime_policy ?? null) as string | null, perks: (d.perks || []) as string[],
+    production_gear: (d.production_gear || []) as string[],
+    screening_questions: ((d.screening_questions || []) as { text: string }[]).map((q, i) => ({ id: `q${i + 1}`, text: q.text })),
+    brief_file_name: null as string | null, has_brief: false,
   };
   demoCrewCalls.push(row);
   res.status(201).json({ data: row });
@@ -972,10 +1011,21 @@ router.post('/crew-calls/:id/apply', validate(applyToCrewCallSchema, 'body'), (r
   if (demoApplications.some((a) => a.crew_call_id === call.id && a.applicant_id === user.id)) {
     return res.status(409).json({ error: { code: 'ALREADY_APPLIED', message: 'You\'ve already applied to this crew call.' } });
   }
+  const given = new Map(((req.body.answers || []) as { question_id: string; answer: string }[]).map((a) => [a.question_id, a.answer.trim()]));
+  for (const id of given.keys()) {
+    if (!call.screening_questions.some((q) => q.id === id)) {
+      return res.status(400).json({ error: { code: 'UNKNOWN_QUESTION', message: 'One of the answers doesn\'t match a question on this call.' } });
+    }
+  }
+  const missing = call.screening_questions.filter((q) => !given.get(q.id));
+  if (missing.length > 0) {
+    return res.status(400).json({ error: { code: 'ANSWERS_REQUIRED', message: `Answer every screening question before applying (${missing.length} left).` } });
+  }
   const application: DemoApplication = {
     id: randomUUID(), crew_call_id: call.id, applicant_id: user.id,
     day_rate: req.body.day_rate || null, note: req.body.note || null,
     status: 'pending', applied_at: nowIso(), responded_at: null,
+    answers: call.screening_questions.map((q) => ({ question_id: q.id, question: q.text, answer: given.get(q.id)! })),
   };
   demoApplications.push(application);
   notify(
@@ -986,6 +1036,46 @@ router.post('/crew-calls/:id/apply', validate(applyToCrewCallSchema, 'body'), (r
   res.status(201).json({ data: application });
 });
 
+// Brief attachments: demo mode has no private bucket. Init answers like the real API, but nothing can be uploaded,
+// so complete never finds the file (same as the profile video in demo mode).
+const demoBriefKeys = new Map<string, string>();
+router.post('/crew-calls/:id/brief/init', validate(briefInitSchema, 'body'), (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const call = findCall(req.params.id);
+  if (!call) return notFound(res, 'We couldn\'t find that crew call.');
+  if (call.poster_id !== user.id) return forbidden(res, 'Only the person who posted this crew call can attach a brief.');
+  if (call.status !== 'OPEN') return res.status(400).json({ error: { code: 'CREW_CALL_CLOSED', message: 'This crew call is closed, so it can\'t be edited.' } });
+  const key = `briefs/${call.id}/${randomUUID()}.${(String(req.body.name).match(/\.([A-Za-z0-9]{1,8})$/)?.[1] || 'bin').toLowerCase()}`;
+  demoBriefKeys.set(key, user.id);
+  res.status(201).json({ data: { key, upload: {
+    url: 'about:blank',
+    fields: {
+      key, bucket: 'demo-private', 'Content-Type': req.body.mime, Policy: 'demo', 'X-Amz-Algorithm': 'demo',
+      'X-Amz-Credential': 'demo', 'X-Amz-Date': 'demo', 'X-Amz-Signature': 'demo',
+    },
+  }, max_bytes: MAX_BRIEF_BYTES, expires_in: 600 } });
+});
+router.post('/crew-calls/:id/brief/complete', validate(briefCompleteSchema, 'body'), (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const call = findCall(req.params.id);
+  if (!call) return notFound(res, 'We couldn\'t find that crew call.');
+  if (call.poster_id !== user.id) return forbidden(res, 'Only the person who posted this crew call can attach a brief.');
+  if (call.status !== 'OPEN') return res.status(400).json({ error: { code: 'CREW_CALL_CLOSED', message: 'This crew call is closed, so it can\'t be edited.' } });
+  if (!String(req.body.key).startsWith(`briefs/${call.id}/`)) {
+    return res.status(400).json({ error: { code: 'INVALID_KEY', message: 'That upload doesn\'t belong to this crew call.' } });
+  }
+  demoBriefKeys.delete(req.body.key);
+  res.status(400).json({ error: { code: 'UPLOAD_MISSING', message: 'We didn\'t receive that file. Upload it again.' } });
+});
+router.get('/crew-calls/:id/brief/url', (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const call = findCall(req.params.id);
+  if (!call) return notFound(res, 'We couldn\'t find that crew call.');
+  return notFound(res, 'This crew call has no brief file.');
+});
 router.get('/crew-calls/:id/applications', (req: Request, res: Response) => {
   const user = requireUser(req, res);
   if (!user) return;
@@ -1014,10 +1104,15 @@ router.put('/crew-calls/:id', validate(updateCrewCallSchema, 'body'), (req: Requ
   const end = d.end_date ?? call.end_date;
   if (start > end) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'The end date can\'t be before the start date.' } });
   const editable = ['title', 'description', 'target_craft_id', 'required_skills', 'required_equipment', 'location_city',
-    'location_state', 'radius_km', 'day_rate', 'budget_notes', 'urgency', 'start_date', 'end_date'];
+    'location_state', 'radius_km', 'day_rate', 'budget_notes', 'urgency', 'start_date', 'end_date',
+    'project_type', 'shift_hours', 'overtime_policy', 'perks', 'production_gear'];
   let changed = 0;
   for (const key of editable) {
     if (d[key] !== undefined) { (call as any)[key] = d[key]; changed++; }
+  }
+  if (d.screening_questions !== undefined) {
+    call.screening_questions = (d.screening_questions as { text: string }[]).map((q, i) => ({ id: `q${i + 1}`, text: q.text }));
+    changed++;
   }
   if (changed === 0) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Nothing to change.' } });
   if (d.end_date !== undefined) call.expires_at = new Date(`${d.end_date}T00:00:00Z`).toISOString();
@@ -1286,3 +1381,4 @@ mountSocialRoutes(router, {
 })();
 
 export default router;
+
