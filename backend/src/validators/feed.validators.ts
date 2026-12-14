@@ -7,6 +7,6 @@ export const feedQuerySchema = z.object({
 });
 
 export const hideSchema = z
-  .object({ type: z.enum(['post', 'person', 'call']), id: z.string().uuid() })
+  .object({ type: z.enum(['post', 'person', 'call']), id: z.guid() })
   .strict();
 

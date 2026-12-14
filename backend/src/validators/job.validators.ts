@@ -19,11 +19,11 @@ export const addCommentSchema = z.object({
 });
 
 export const jobIdParamsSchema = z.object({
-  jobId: z.string().uuid('Invalid job ID'),
+  jobId: z.guid('Invalid job ID'),
 });
 
 export const commentIdParamsSchema = z.object({
-  commentId: z.string().uuid('Invalid comment ID'),
+  commentId: z.guid('Invalid comment ID'),
 });
 
 export const jobListQuerySchema = z.object({

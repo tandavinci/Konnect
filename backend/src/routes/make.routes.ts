@@ -23,7 +23,7 @@ const me = (req: Request) => req.user!.userId;
  * Signed 5-minute download link made by POST .../ics-link. No Bearer header, so it is
  * registered before authenticate. Membership is checked live when the file is fetched.
  */
-router.get('/ics/:callId', validate(z.object({ callId: z.string().uuid() }), 'params'), validate(icsQuery, 'query'),
+router.get('/ics/:callId', validate(z.object({ callId: z.guid() }), 'params'), validate(icsQuery, 'query'),
   wrap(async (req, res) => {
     const ics = await makeService.icsFromSignedLink(req.params.callId, String(req.query.u), Number(req.query.exp), String(req.query.sig));
     res.setHeader('Content-Type', 'text/calendar; charset=utf-8');

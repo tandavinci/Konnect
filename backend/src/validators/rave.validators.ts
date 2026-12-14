@@ -5,11 +5,11 @@ export const giveRaveSchema = z.object({
 });
 
 export const raveParamsSchema = z.object({
-  receiverId: z.string().uuid('Invalid user ID'),
+  receiverId: z.guid('Invalid user ID'),
 });
 
 export const userIdParamsSchema = z.object({
-  userId: z.string().uuid('Invalid user ID'),
+  userId: z.guid('Invalid user ID'),
 });
 
 export const raveFeedQuerySchema = z.object({

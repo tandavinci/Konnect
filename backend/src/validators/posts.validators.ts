@@ -25,5 +25,5 @@ export const reportSchema = z.object({ reason: z.string().trim().min(3, 'Say wha
 
 export const createPostCommentSchema = z.object({ body: z.string().trim().min(1, 'Write a comment.').max(1000, 'Keep it under 1000 characters.') }).strict();
 
-export const idParam = z.object({ id: z.string().uuid() });
-export const commentParams = z.object({ id: z.string().uuid(), commentId: z.string().uuid() });
+export const idParam = z.object({ id: z.guid() });
+export const commentParams = z.object({ id: z.guid(), commentId: z.guid() });

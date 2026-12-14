@@ -29,11 +29,11 @@ export const setAvailabilitySchema = z
   });
 
 export const skillIdParamsSchema = z.object({
-  skillId: z.string().uuid('Invalid skill ID'),
+  skillId: z.guid('Invalid skill ID'),
 });
 
 export const equipmentIdParamsSchema = z.object({
-  equipmentId: z.string().uuid('Invalid equipment ID'),
+  equipmentId: z.guid('Invalid equipment ID'),
 });
 
 export const updateMyProfileSchema = z
@@ -50,7 +50,7 @@ export const updateMyProfileSchema = z
     path: ['home_city'],
   });
 export const availabilityIdParamsSchema = z.object({
-  availabilityId: z.string().uuid('Invalid availability ID'),
+  availabilityId: z.guid('Invalid availability ID'),
 });
 
 export const setProfileLinksSchema = z

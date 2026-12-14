@@ -43,11 +43,11 @@ export const crewCallListQuerySchema = z.object({
 });
 
 export const uuidIdParamsSchema = z.object({
-  id: z.string().uuid('Invalid ID'),
+  id: z.guid('Invalid ID'),
 });
 
 export const applicationIdParamsSchema = z.object({
-  appId: z.string().uuid('Invalid application ID'),
+  appId: z.guid('Invalid application ID'),
 });
 
 export const applyToCrewCallSchema = z.object({
@@ -56,7 +56,7 @@ export const applyToCrewCallSchema = z.object({
 });
 
 export const respondToApplicationSchema = z.object({
-  accept: z.boolean({ required_error: 'Say whether to accept or decline', invalid_type_error: 'accept must be true or false' }),
+  accept: z.boolean({ error: (issue) => (issue.input === undefined ? 'Say whether to accept or decline' : 'accept must be true or false') }),
 });
 
 export const updateCrewCallSchema = z

@@ -6,7 +6,7 @@ import { followService } from '../services/follow.service';
 import { success } from '../utils/response';
 
 const router = Router();
-const userIdParam = z.object({ userId: z.string().uuid() });
+const userIdParam = z.object({ userId: z.guid() });
 
 /** GET /api/v1/follows/:userId  Counts for a person and whether the caller follows them. */
 router.get('/:userId', authenticate, validate(userIdParam, 'params'), async (req: Request, res: Response, next: NextFunction) => {

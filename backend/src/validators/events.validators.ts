@@ -9,10 +9,10 @@ export const TARGET_TYPES = ['post', 'profile', 'crew_call', 'ad', 'job'] as con
 
 export const eventSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.guid(),
     type: z.enum([...FUNCTIONAL_EVENTS, ...TRACKING_EVENTS]),
     target_type: z.enum(TARGET_TYPES),
-    target_id: z.string().uuid(),
+    target_id: z.guid(),
     /** Milliseconds, for dwell only. */
     value: z.number().int().min(0).max(600_000).optional(),
   })

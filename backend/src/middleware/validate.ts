@@ -10,8 +10,8 @@ export function validate(schema: ZodSchema, source: 'body' | 'query' | 'params' 
       next();
     } catch (err) {
       if (err instanceof ZodError) {
-        const details = err.errors.map((e) => ({
-          field: e.path.join('.'),
+        const details = err.issues.map((e) => ({
+          field: e.path.map(String).join('.'),
           message: e.message,
         }));
         return next(new AppError(400, 'Some fields need fixing. Check them and try again.', 'VALIDATION_ERROR', details));
