@@ -219,7 +219,7 @@ jobs:
       REDIS_URL: redis://localhost:6379
       CORS_ORIGIN: http://localhost:3000
       # The suite runs once per colour scheme, which is more than the default 100 requests per 15 minutes from one IP.
-      RATE_LIMIT_MAX_REQUESTS: '1000'
+      RATE_LIMIT_MAX_REQUESTS: '3000'
       S3_BUCKET: konnect-uploads
       S3_PRIVATE_BUCKET: konnect-private
       S3_REGION: us-east-1
