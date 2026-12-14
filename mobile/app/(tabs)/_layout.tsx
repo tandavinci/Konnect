@@ -110,35 +110,35 @@ export default function TabsLayout() {
         name="feed"
         options={{
           title: 'Feed',
-          tabBarIcon: ({ color, size }) => <Ionicons name="flame-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <Ionicons name="flame-outline" size={size} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="jobs"
         options={{
           title: 'Jobs',
-          tabBarIcon: ({ color, size }) => <Ionicons name="briefcase-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <Ionicons name="briefcase-outline" size={size} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="make"
         options={{
           title: 'Make',
-          tabBarIcon: ({ color, size }) => <Ionicons name="film-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <Ionicons name="film-outline" size={size} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="chat"
         options={{
           title: 'Messages',
-          tabBarIcon: ({ color, size }) => <Ionicons name="chatbubbles-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <Ionicons name="chatbubbles-outline" size={size} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
-          tabBarIcon: ({ color, size }) => <Ionicons name="person-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <Ionicons name="person-outline" size={size} color={color as string} />,
         }}
       />
       {/* Discover moved behind the search icon on the Feed header. The route stays, the tab is hidden. */}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { View, Text, FlatList, RefreshControl, TouchableOpacity, ViewToken } from 'react-native';
+import { View, Text, FlatList, RefreshControl, TouchableOpacity, ListViewToken } from 'react-native';
 import { useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { api, FeedFilter, FeedItem } from '../../src/lib/api';
@@ -93,7 +93,7 @@ export default function FeedScreen() {
   }, []);
   // A post counts as seen once it is half on screen for 500 ms. Ignored entirely while tracking is off.
   const viewability = useRef({ itemVisiblePercentThreshold: 50, minimumViewTime: 500 }).current;
-  const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+  const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     updateVisiblePosts(viewableItems.map((v) => v.item as FeedItem).filter((i) => i?.type === 'post').map((i) => i.id));
   }).current;
 
@@ -190,7 +190,7 @@ export default function FeedScreen() {
               onAction={() => router.push('/compose-post')}
             />
           }
-          ListFooterComponent={footer}
+          ListFooterComponent={footer ?? undefined}
         />
       )}
     </View>

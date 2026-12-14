@@ -137,7 +137,7 @@ export default function DiscoverScreen() {
           data={results}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => <NearbyUserRow user={item} onPress={() => router.push(`/user/${item.id}`)} />}
-          ListEmptyComponent={hasSearched ? <EmptyState title="Nobody found here yet" help="Try a nearby city or a wider search." /> : null}
+          ListEmptyComponent={hasSearched ? <EmptyState title="Nobody found here yet" help="Try a nearby city or a wider search." /> : undefined}
         />
       )}
     </View>

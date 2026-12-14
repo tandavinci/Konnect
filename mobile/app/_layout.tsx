@@ -51,7 +51,7 @@ function ThemedStack() {
   const { colors, scheme } = useTheme();
   return (
     <>
-      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} backgroundColor={colors.bg} />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <NotificationTapRouter />
       {/* Pushed screens turn their header on through ScreenHeader; tabs and auth bring their own. */}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />

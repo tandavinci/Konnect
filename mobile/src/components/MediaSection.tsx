@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Image, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { api, ApiError, MediaItem } from '../lib/api';
 import { Button, SectionTitle } from './form';
 import { SkeletonRows } from './Skeleton';
