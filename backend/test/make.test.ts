@@ -29,7 +29,7 @@ describe('Make release 1: channels, tasks, schedule, call sheets', () => {
     const res = await authed(member.token).get(`${base()}/channels`);
     expect(res.status).toBe(200);
     const kinds = res.body.data.map((c: any) => c.kind);
-    expect(kinds).toEqual(['general', 'announcements']);
+    expect(kinds).toEqual(['general', 'announcements', 'department', 'department', 'department', 'department']);
     generalId = res.body.data[0].id;
     announcementsId = res.body.data[1].id;
   });
@@ -231,3 +231,4 @@ describe('Make release 1: channels, tasks, schedule, call sheets', () => {
     expect(list.body.data.map((m: any) => m.message_text)).toContain('before Make');
   });
 });
+

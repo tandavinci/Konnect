@@ -229,8 +229,19 @@ export function initSocketServer(httpServer: HttpServer): SocketServer {
         // Persist and broadcast (uses teamService.sendMessage which handles broadcast)
         const { teamService } = await import('./team.service');
         await teamService.sendMessage(teamId, user.userId, message.trim(), channelId);
-      } catch {
-        socket.emit('error', { message: 'Couldn\'t send. Check your connection and try again.' });
+      } catch (err: any) {
+        const known = err?.statusCode >= 400 && err?.statusCode < 500 && typeof err?.message === 'string';
+        socket.emit('error', { message: known ? err.message : 'Couldn\'t send. Check your connection and try again.' });
+      }
+    });
+
+    // Acknowledge a call-sheet card ("Got it"); broadcast comes from teamService.ackMessage
+    socket.on('team_ack', async (data: { teamId: string; messageId: string }) => {
+      try {
+        const { teamService } = await import('./team.service');
+        await teamService.ackMessage(data?.teamId, user.userId, data?.messageId);
+      } catch (err: any) {
+        socket.emit('error', { message: err?.statusCode === 403 ? 'You\'re not on this team.' : 'Couldn\'t save that. Try again.' });
       }
     });
 

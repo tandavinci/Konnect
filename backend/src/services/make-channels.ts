@@ -3,17 +3,23 @@ import { query } from '../config/database';
 import { AppError } from '../middleware/errorHandler';
 import { getIO } from './chat.service';
 
-/** Create #general and #announcements for a new team, inside the caller's transaction. */
+/**
+ * Create the six starter channels for a new team, inside the caller's transaction:
+ * #general, the read-only #general-announcements (slug stays "announcements") and four department channels.
+ */
 export async function createDefaultChannels(client: PoolClient, teamId: string, createdBy: string | null): Promise<void> {
   await client.query(
-    `INSERT INTO make_channels (team_id, slug, name, kind, created_by) VALUES
-       ($1, 'general', 'general', 'general', $2),
-       ($1, 'announcements', 'announcements', 'announcements', $2)
+    `INSERT INTO make_channels (team_id, slug, name, kind, is_readonly, allowed_departments, created_by) VALUES
+       ($1, 'general', 'general', 'general', false, '{}', $2),
+       ($1, 'announcements', 'general-announcements', 'announcements', true, '{}', $2),
+       ($1, 'call-sheets-and-locations', 'call-sheets-and-locations', 'department', false, '{}', $2),
+       ($1, 'camera-and-lighting', 'camera-and-lighting', 'department', false, ARRAY['Camera'], $2),
+       ($1, 'sound-and-art', 'sound-and-art', 'department', false, ARRAY['Sound', 'Art'], $2),
+       ($1, 'dailies-and-files', 'dailies-and-files', 'department', false, '{}', $2)
      ON CONFLICT (team_id, slug) DO NOTHING`,
     [teamId, createdBy]
   );
 }
-
 /** Tell open Make screens on this team to refresh. Never throws. */
 export function emitMakeEvent(teamId: string, type: string, id: string): void {
   try {
@@ -28,7 +34,9 @@ export interface ChannelRow {
   team_id: string;
   slug: string;
   name: string;
-  kind: 'general' | 'announcements' | 'custom';
+  kind: 'general' | 'announcements' | 'department' | 'custom';
+  is_readonly: boolean;
+  allowed_departments: string[];
   archived_at: string | null;
 }
 
@@ -51,3 +59,4 @@ export async function resolveChannel(teamId: string, channelId?: string | null):
   const r = await query(`SELECT * FROM make_channels WHERE team_id = $1 AND slug = 'general'`, [teamId]);
   return r.rows[0];
 }
+

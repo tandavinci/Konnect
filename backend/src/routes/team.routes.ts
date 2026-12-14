@@ -3,6 +3,7 @@ import { authenticate, validate } from '../middleware';
 import {
   teamIdParamsSchema,
   teamMemberParamsSchema,
+  teamMessageParamsSchema,
   createTeamSchema,
   createTeamFromCrewCallSchema,
   teamMessageSchema,
@@ -80,6 +81,17 @@ router.post('/:teamId/messages', authenticate, validate(teamIdParamsSchema, 'par
   try {
     const message = await teamService.sendMessage(req.params.teamId, req.user!.userId, req.body.message_text, req.body.channel_id);
     return created(res, message);
+  } catch (err) { next(err); }
+});
+
+/**
+ * POST /api/v1/teams/:teamId/messages/:messageId/ack
+ * Acknowledge a call-sheet card. Idempotent; members only.
+ */
+router.post('/:teamId/messages/:messageId/ack', authenticate, validate(teamMessageParamsSchema, 'params'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const result = await teamService.ackMessage(req.params.teamId, req.user!.userId, req.params.messageId);
+    return success(res, result);
   } catch (err) { next(err); }
 });
 

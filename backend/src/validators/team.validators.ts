@@ -9,6 +9,11 @@ export const teamMemberParamsSchema = z.object({
   userId: z.guid('Invalid user ID'),
 });
 
+export const teamMessageParamsSchema = z.object({
+  teamId: z.guid('Invalid team ID'),
+  messageId: z.guid('Invalid message ID'),
+});
+
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD');
 
 export const createTeamSchema = z.object({

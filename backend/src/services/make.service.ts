@@ -94,7 +94,7 @@ export class MakeService {
     await requireActiveMember(teamId, userId);
     await resolveChannel(teamId);
     const r = await query(
-      `SELECT c.id, c.team_id, c.slug, c.name, c.kind, c.archived_at, c.created_at,
+      `SELECT c.id, c.team_id, c.slug, c.name, c.kind, c.is_readonly, c.allowed_departments, c.archived_at, c.created_at,
               (SELECT COUNT(*)::int FROM team_messages m
                 WHERE m.channel_id = c.id AND m.sender_id IS DISTINCT FROM $2 AND m.message_type <> 'system'
                   AND m.created_at > COALESCE(
@@ -103,7 +103,7 @@ export class MakeService {
               ) AS unread_count
        FROM make_channels c
        WHERE c.team_id = $1 AND c.archived_at IS NULL
-       ORDER BY CASE c.kind WHEN 'general' THEN 0 WHEN 'announcements' THEN 1 ELSE 2 END, c.name`,
+       ORDER BY CASE c.kind WHEN 'general' THEN 0 WHEN 'announcements' THEN 1 WHEN 'department' THEN 2 ELSE 3 END, c.name`,
       [teamId, userId]
     );
     return r.rows;
@@ -116,7 +116,7 @@ export class MakeService {
     const r = await query(
       `INSERT INTO make_channels (team_id, slug, name, kind, created_by) VALUES ($1, $2, $3, 'custom', $4)
        ON CONFLICT (team_id, slug) DO NOTHING
-       RETURNING id, team_id, slug, name, kind, archived_at, created_at`,
+       RETURNING id, team_id, slug, name, kind, is_readonly, allowed_departments, archived_at, created_at`,
       [teamId, slug, slug, userId]
     );
     if (r.rows.length === 0) throw new AppError(409, 'A channel with that name already exists.', 'DUPLICATE');

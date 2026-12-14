@@ -4,7 +4,8 @@ import { AppError } from '../middleware/errorHandler';
 import { PaginationParams } from '../utils/pagination';
 import { requireActiveMember } from '../middleware/teamMember';
 import { notificationService } from './notification.service';
-import { createDefaultChannels, resolveChannel } from './make-channels';
+import { createDefaultChannels, emitMakeEvent, resolveChannel } from './make-channels';
+import { consumeDaily } from '../middleware/redisRateLimit';
 
 import { getIO } from './chat.service';
 
@@ -227,15 +228,119 @@ export class TeamService {
     await this.requireActiveMember(teamId, senderId);
     const channel = await resolveChannel(teamId, channelId);
     if (channel.archived_at) throw new AppError(409, 'That channel is archived.', 'CHANNEL_ARCHIVED');
-    if (channel.kind === 'announcements') {
-      const team = await query(`SELECT owner_id FROM project_teams WHERE id = $1`, [teamId]);
-      if (team.rows[0]?.owner_id !== senderId) {
-        throw new AppError(403, 'Only the team owner can post in #announcements.', 'FORBIDDEN');
-      }
+    const ownerId = (await query(`SELECT owner_id FROM project_teams WHERE id = $1`, [teamId])).rows[0]?.owner_id;
+    const isOwner = ownerId === senderId;
+    if ((channel.kind === 'announcements' || channel.is_readonly) && !isOwner) {
+      throw new AppError(403, `Only the team owner can post in #${channel.name}.`, 'FORBIDDEN');
     }
+    const slash = await this.runSlashCommand(teamId, senderId, isOwner, messageText.trim(), channel.id, channel.name);
+    if (slash) return slash;
     const message = await this.insertMessage(teamId, senderId, messageText, 'text', channel.id);
     this.notifyMentions(teamId, senderId, messageText, channel.name).catch(() => {});
     return message;
+  }
+
+  /**
+   * /callsheet HH:MM place [@lat,lng]  owner only, pins a call-time card
+   * /wrap                              owner only, closes today's shoot day
+   * /gear what is needed               any member, broadcasts an urgent kit need
+   * Returns null when the text is not one of these commands.
+   */
+  private async runSlashCommand(
+    teamId: string, senderId: string, isOwner: boolean, text: string, channelId: string, channelName: string
+  ) {
+    const m = /^\/(callsheet|wrap|gear)(?:\s+([\s\S]*))?$/i.exec(text);
+    if (!m) return null;
+    const command = m[1].toLowerCase();
+    const args = (m[2] || '').trim();
+    const others = (await query(
+      `SELECT user_id FROM team_members WHERE team_id = $1 AND status = 'active' AND user_id <> $2`,
+      [teamId, senderId]
+    )).rows.map((r) => r.user_id as string);
+    const notifyAll = (type: 'TEAM_CALLSHEET' | 'TEAM_GEAR_REQUEST', title: string, body: string) => {
+      for (const userId of others) {
+        notificationService.create({ userId, type, title, body, data: { teamId, team_id: teamId, channelId, type } }).catch(() => {});
+      }
+    };
+
+    if (command === 'gear') {
+      if (!args) throw new AppError(400, 'Say what you need, for example: /gear 2 C-stands and a 4x4 floppy', 'VALIDATION_ERROR');
+      if (args.length > 300) throw new AppError(400, 'Keep the gear request under 300 characters.', 'VALIDATION_ERROR');
+      await consumeDaily('team_gear', senderId, 10, 'You\'ve sent 10 gear alerts today. Try again tomorrow.');
+      const msg = await this.insertMessage(teamId, senderId, `Gear needed: ${args}`, 'gear_alert', channelId, { card: { text: args } });
+      notifyAll('TEAM_GEAR_REQUEST', `Gear needed in #${channelName}`, args);
+      return msg;
+    }
+
+    if (!isOwner) {
+      throw new AppError(403, `Only the team owner can use /${command}.`, 'FORBIDDEN');
+    }
+
+    if (command === 'callsheet') {
+      const cs = /^(\d{1,2}):(\d{2})\s+(.+?)(?:\s+@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?))?$/.exec(args);
+      const hh = cs ? Number(cs[1]) : -1;
+      const mm = cs ? Number(cs[2]) : -1;
+      const lat = cs && cs[4] !== undefined ? Number(cs[4]) : null;
+      const lng = cs && cs[5] !== undefined ? Number(cs[5]) : null;
+      const badPin = lat !== null && (lat < -90 || lat > 90 || (lng as number) < -180 || (lng as number) > 180);
+      if (!cs || hh > 23 || mm > 59 || badPin || cs[3].length > 200) {
+        throw new AppError(400, 'Use /callsheet HH:MM place, optionally ending with @lat,lng. Example: /callsheet 06:30 Film City Gate 2 @19.1663,72.8526', 'VALIDATION_ERROR');
+      }
+      const callTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      const today = (await query(`SELECT CURRENT_DATE::text AS d`)).rows[0].d as string;
+      const card = { call_time: callTime, place: cs[3], latitude: lat, longitude: lng, shoot_date: today };
+      const msg = await this.insertMessage(teamId, senderId, `Call ${callTime} at ${cs[3]}`, 'callsheet_card', channelId, { card, pinned: true });
+      notifyAll('TEAM_CALLSHEET', `Call ${callTime}: ${cs[3]}`, 'Open the call-sheet card and tap Got it.');
+      return msg;
+    }
+
+    // /wrap
+    const wrapped = await this.wrapToday(teamId, senderId);
+    return this.insertMessage(teamId, senderId, `Wrapped for ${wrapped.shoot_date}.`, 'wrap_card', channelId, { card: wrapped });
+  }
+
+  /** Mark today's shoot day shot, creating it when the team has none for today. */
+  private async wrapToday(teamId: string, userId: string): Promise<{ shoot_day_id: string; shoot_date: string }> {
+    const updated = await query(
+      `UPDATE make_shoot_days SET status = 'shot', wrapped_at = NOW(), updated_at = NOW()
+       WHERE team_id = $1 AND shoot_date = CURRENT_DATE AND status <> 'cancelled'
+       RETURNING id, shoot_date::text AS shoot_date`,
+      [teamId]
+    );
+    let row = updated.rows[0];
+    if (!row) {
+      const created = await query(
+        `INSERT INTO make_shoot_days (team_id, shoot_date, title, status, wrapped_at, created_by)
+         VALUES ($1, CURRENT_DATE, 'Shoot day', 'shot', NOW(), $2)
+         RETURNING id, shoot_date::text AS shoot_date`,
+        [teamId, userId]
+      );
+      row = created.rows[0];
+    }
+    emitMakeEvent(teamId, 'shoot_day', row.id);
+    return { shoot_day_id: row.id, shoot_date: row.shoot_date };
+  }
+
+  /**
+   * Acknowledge a call-sheet card ("Got it"). Idempotent: a second tap changes nothing.
+   * Members only; the card must belong to this team.
+   */
+  async ackMessage(teamId: string, userId: string, messageId: string) {
+    await this.requireActiveMember(teamId, userId);
+    const msg = await query(
+      `SELECT id FROM team_messages WHERE id = $1 AND team_id = $2 AND message_type = 'callsheet_card'`,
+      [messageId, teamId]
+    );
+    if (msg.rows.length === 0) throw new AppError(404, 'We couldn\'t find that call-sheet card.', 'NOT_FOUND');
+    await query(
+      `INSERT INTO team_message_acks (message_id, user_id) VALUES ($1, $2) ON CONFLICT (message_id, user_id) DO NOTHING`,
+      [messageId, userId]
+    );
+    const count = (await query(`SELECT COUNT(*)::int AS n FROM team_message_acks WHERE message_id = $1`, [messageId])).rows[0].n as number;
+    try {
+      getIO().to(`team:${teamId}`).emit('team_ack', { team_id: teamId, message_id: messageId, user_id: userId, ack_count: count });
+    } catch {}
+    return { message_id: messageId, acked: true, ack_count: count };
   }
 
   /** Tell active members whose full name appears as "@Full Name" in the text. */
@@ -270,16 +375,16 @@ export class TeamService {
     senderId: string,
     messageText: string,
     messageType: string,
-    channelId?: string | null
+    channelId?: string | null,
+    extra?: { card?: Record<string, unknown>; pinned?: boolean }
   ) {
     const channel = await resolveChannel(teamId, channelId);
     const result = await query(
-      `INSERT INTO team_messages (team_id, sender_id, message_text, message_type, channel_id)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [teamId, senderId, messageText, messageType, channel.id]
+      `INSERT INTO team_messages (team_id, sender_id, message_text, message_type, channel_id, card, pinned_at)
+       VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::boolean THEN NOW() ELSE NULL END) RETURNING *`,
+      [teamId, senderId, messageText, messageType, channel.id, extra?.card ? JSON.stringify(extra.card) : null, !!extra?.pinned]
     );
-
-    const message = result.rows[0];
+    const message = { ...result.rows[0], ack_count: 0, acked_by_me: false };
 
     // Get sender info for broadcast
     const sender = await query(`SELECT full_name FROM users WHERE id = $1`, [senderId]);
@@ -302,7 +407,7 @@ export class TeamService {
     const channel = await resolveChannel(teamId, channelId);
 
     let whereClause = 'WHERE tm.team_id = $1 AND tm.channel_id = $2';
-    const params: any[] = [teamId, channel.id];
+    const params: any[] = [teamId, channel.id, userId];
 
     if (before) {
       whereClause += ` AND tm.created_at < $${params.length + 1}`;
@@ -311,7 +416,9 @@ export class TeamService {
     params.push(limit);
 
     const result = await query(
-      `SELECT tm.*, u.full_name AS sender_name
+      `SELECT tm.*, u.full_name AS sender_name,
+              (SELECT COUNT(*)::int FROM team_message_acks a WHERE a.message_id = tm.id) AS ack_count,
+              EXISTS (SELECT 1 FROM team_message_acks a WHERE a.message_id = tm.id AND a.user_id = $3) AS acked_by_me
        FROM team_messages tm
        LEFT JOIN users u ON u.id = tm.sender_id
        ${whereClause}
@@ -390,3 +497,4 @@ export class TeamService {
 }
 
 export const teamService = new TeamService();
+
