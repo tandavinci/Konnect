@@ -278,6 +278,21 @@ async function runSession(world: World): Promise<Record<string, Recorded>> {
   await keep('make_calendar_status', send('get', '/calendar/status', dop));
   await keep('err_make_calendar_connect', send('post', '/calendar/google/connect', dop, {}));
   await keep('err_make_not_member', send('get', `/make/teams/${tid}/tasks`, await world.zeroRavesToken()));
+  // Verified Shoot Raves: dop and the director share a team whose day was wrapped above.
+  await keep('rave_give_verified', send('post', `/raves/${dirId}`, dop, {}));
+  await keep('rave_list_verified', send('get', `/raves/user/${dirId}`, dop));
+  // Available Today and emergency dispatch
+  await keep('available_today_on', send('put', '/crew-calls/profile/availability/today', dop, { available: true }));
+  await keep('available_today_get', send('get', '/crew-calls/profile/availability/today', dop));
+  await keep('err_available_today_validation', send('put', '/crew-calls/profile/availability/today', dop, { available: 'yes' }));
+  const urgentCall = await keep('crewcall_urgent_create', send('post', '/crew-calls', dir, {
+    title: 'DoP needed tomorrow', target_craft_id: world.craftId, start_date: day(0), end_date: day(1),
+    latitude: 19.076, longitude: 72.8777, urgency: 'urgent',
+  }));
+  await keep('dispatch', send('post', `/crew-calls/${urgentCall.data.id}/dispatch`, dir, {}));
+  await keep('err_dispatch_forbidden', send('post', `/crew-calls/${urgentCall.data.id}/dispatch`, dop, {}));
+  await keep('err_dispatch_not_urgent', send('post', `/crew-calls/${callId}/dispatch`, dir, {}));
+  await keep('available_today_off', send('put', '/crew-calls/profile/availability/today', dop, { available: false }));
   await world.notificationsReady(dop);
   await keep('notifications', send('get', '/notifications', dop));
   await keep('unread_count', send('get', '/notifications/unread-count', dop));

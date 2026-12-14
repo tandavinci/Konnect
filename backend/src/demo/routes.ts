@@ -30,7 +30,7 @@ import { VERIFICATION_PURPOSE } from '../services/verification.service';
 import { setInterestsSchema } from '../validators/interests.validators';
 import { setProfileLinksSchema } from '../validators/profile.validators';
 import { classifyLink } from '../utils/links';
-import { addSkillSchema, addEquipmentSchema, setAvailabilitySchema, updateMyProfileSchema } from '../validators/profile.validators';
+import { addSkillSchema, addEquipmentSchema, setAvailabilitySchema, availableTodaySchema, updateMyProfileSchema } from '../validators/profile.validators';
 import {
   createTeamSchema,
   createTeamFromCrewCallSchema,
@@ -344,6 +344,15 @@ router.post('/interests/skip', (req: Request, res: Response) => {
   res.json({ data: s });
 });
 
+/** Raves given in this demo session. A Rave is Verified Shoot when both people share a team with a shot day. */
+const demoRaves: { id: string; giver_id: string; receiver_id: string; context: string; created_at: string }[] = [];
+function sharedShotTeam(a: string, b: string): string | null {
+  for (const t of demoTeams) {
+    const ids = demoTeamMembers.filter((m) => m.team_id === t.id && m.status === 'active').map((m) => m.user_id);
+    if (ids.includes(a) && ids.includes(b) && teamHasShotDay(t.id)) return t.id;
+  }
+  return null;
+}
 router.get('/raves/feed', (req: Request, res: Response) => {
   const feed = demoUsers
     .filter((u) => u.total_raves > 0)
@@ -375,7 +384,10 @@ router.get('/raves/leaderboard', (req: Request, res: Response) => {
 router.post('/raves/:receiverId', (req: Request, res: Response) => {
   const user = getUserFromToken(req);
   if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in to continue.' } });
-  res.status(201).json({ data: { id: `rave-${Date.now()}`, giver_id: user.id, receiver_id: req.params.receiverId, context: req.body.context || 'Portfolio Appreciation', created_at: new Date().toISOString() } });
+  const verified_shoot = sharedShotTeam(user.id, req.params.receiverId) !== null;
+  const row = { id: `rave-${Date.now()}`, giver_id: user.id, receiver_id: req.params.receiverId, context: req.body.context || 'Portfolio Appreciation', created_at: new Date().toISOString() };
+  if (!demoRaves.some((r) => r.giver_id === row.giver_id && r.receiver_id === row.receiver_id)) demoRaves.push(row);
+  res.status(201).json({ data: { ...row, verified_shoot } });
 });
 
 router.delete('/raves/:receiverId', (req: Request, res: Response) => {
@@ -388,7 +400,14 @@ router.get('/raves/check/:receiverId', (req: Request, res: Response) => {
 
 router.get('/raves/user/:userId', (req: Request, res: Response) => {
   const user = demoUsers.find((u) => u.id === req.params.userId);
-  res.json({ data: { data: [], pagination: { page: 1, limit: 20, total: user?.total_raves || 0, totalPages: 1 } } });
+  const rows = demoRaves.filter((r) => r.receiver_id === req.params.userId).map((r) => {
+    const giver = demoUsers.find((u) => u.id === r.giver_id);
+    return {
+      id: r.id, giver_id: r.giver_id, context: r.context, verified_shoot: sharedShotTeam(r.giver_id, r.receiver_id) !== null, created_at: r.created_at,
+      giver_name: giver?.full_name ?? null, giver_headshot: giver?.headshot_url ?? null, giver_craft: giver?.primary_craft ?? null,
+    };
+  });
+  res.json({ data: { data: rows, pagination: { page: 1, limit: 20, total: user?.total_raves || 0, totalPages: 1 } } });
 });
 
 // ===== JOBS =====
@@ -450,11 +469,17 @@ router.put('/location/home', (req: Request, res: Response) => {
   res.json({ data: { ...req.body, user_id: 'demo', last_updated_at: new Date().toISOString() } });
 });
 
+/** Users who shared a live location this session. Emergency dispatch only reaches these (like the real API). */
+const liveUsers = new Set<string>();
 router.put('/location/live', (req: Request, res: Response) => {
+  const liveUser = getUserFromToken(req);
+  if (liveUser) liveUsers.add(liveUser.id);
   res.json({ data: { latitude: req.body.latitude, longitude: req.body.longitude, last_updated_at: new Date().toISOString() } });
 });
 
-router.delete('/location/live', (_req: Request, res: Response) => {
+router.delete('/location/live', (req: Request, res: Response) => {
+  const liveUser = getUserFromToken(req);
+  if (liveUser) liveUsers.delete(liveUser.id);
   res.json({ data: { cleared: true } });
 });
 
@@ -902,7 +927,53 @@ router.post('/crew-calls/profile/availability', validate(setAvailabilitySchema, 
   res.status(201).json({ data: row });
 });
 
-router.delete('/crew-calls/profile/availability/:availabilityId', (req: Request, res: Response) => {
+router.get('/crew-calls/profile/availability/today', (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  res.json({ data: { available_today: isAvailableToday(user.id) } });
+});
+router.put('/crew-calls/profile/availability/today', validate(availableTodaySchema, 'body'), (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  for (let i = demoAvailability.length - 1; i >= 0; i--) {
+    if (demoAvailability[i].user_id === user.id && demoAvailability[i].notes === 'available_today') demoAvailability.splice(i, 1);
+  }
+  if (req.body.available) {
+    demoAvailability.push({ id: randomUUID(), user_id: user.id, status: 'available', available_from: todayIso(), available_to: todayIso(), day_rate: null, notes: 'available_today', created_at: nowIso() });
+  }
+  res.json({ data: { available_today: isAvailableToday(user.id) } });
+});
+function isAvailableToday(userId: string): boolean {
+  return demoAvailability.some((a) => a.user_id === userId && a.status === 'available' && a.available_from <= todayIso() && a.available_to >= todayIso());
+}
+/** Calls created with a map point (the real API stores it as a geography; the demo only needs to know it is there). */
+const callsWithPoint = new Set<string>();
+const emergencyCounts = new Map<string, number>();
+router.post('/crew-calls/:id/dispatch', (req: Request, res: Response) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const call = findCall(req.params.id);
+  if (!call) return notFound(res, 'We couldn\'t find that crew call.');
+  if (call.poster_id !== user.id) return forbidden(res, 'Only the person who posted this call can dispatch it.');
+  const bad = (code: string, message: string) => res.status(400).json({ error: { code, message } });
+  if (call.status !== 'OPEN') return bad('CALL_CLOSED', 'This call is closed.');
+  if (call.urgency !== 'urgent') return bad('NOT_URGENT', 'Emergency dispatch is only for calls marked urgent.');
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  if (call.start_date < todayIso() || call.start_date > tomorrow) return bad('NOT_WITHIN_24H', 'Emergency dispatch is for calls starting within the next 24 hours.');
+  if (!callsWithPoint.has(call.id)) return bad('NO_LOCATION', 'Add a map location to this call so we know who is within 25 km.');
+  const key = `${user.id}:${todayIso()}`;
+  if ((emergencyCounts.get(key) || 0) >= 3) {
+    return res.status(429).json({ error: { code: 'DAILY_LIMIT_REACHED', message: 'You\'ve sent 3 emergency dispatches today. Try again tomorrow.' } });
+  }
+  emergencyCounts.set(key, (emergencyCounts.get(key) || 0) + 1);
+  // Simulated delivery: coordinates are not stored in the demo, so a shared live location, craft and Available Today stand in for the 25 km radius.
+  const craftName = craftById(call.target_craft_id)?.craft_name;
+  const targets = demoUsers.filter((u) => u.id !== user.id && u.primary_craft === craftName && liveUsers.has(u.id) && isAvailableToday(u.id));
+  for (const t of targets) {
+    notify(t.id, 'CREW_CALL_EMERGENCY', `Urgent: ${craftName || 'crew'} needed within 24 hours`, `"${call.title}" is within 25 km of you. Open it to apply with one tap.`, { crewCallId: call.id, crew_call_id: call.id });
+  }
+  res.json({ data: { notified: targets.length, radius_km: 25 } });
+});router.delete('/crew-calls/profile/availability/:availabilityId', (req: Request, res: Response) => {
   const user = requireUser(req, res);
   if (!user) return;
   const i = demoAvailability.findIndex((a) => a.id === req.params.availabilityId && a.user_id === user.id);
@@ -975,6 +1046,7 @@ router.post('/crew-calls', validate(createCrewCallSchema, 'body'), (req: Request
     brief_file_name: null as string | null, has_brief: false,
   };
   demoCrewCalls.push(row);
+  if (d.latitude != null && d.longitude != null) callsWithPoint.add(row.id);
   res.status(201).json({ data: row });
 });
 
@@ -1368,7 +1440,7 @@ router.delete('/teams/:teamId/members/:userId', (req: Request, res: Response) =>
 import { mountSocialRoutes } from './social';
 import { mountPackageRoutes, matchesPackageFilter, packageSummaries } from './packages';
 import { demoMediaFor, mountMediaRoutes, seedDemoMedia } from './media';
-import { channelsFor, generalChannelId, mountMakeRoutes, wrapToday } from './make';
+import { channelsFor, generalChannelId, mountMakeRoutes, teamHasShotDay, wrapToday } from './make';
 mountMediaRoutes(router, { requireUser });
 mountPackageRoutes(router, { requireUser, notify, calls: () => demoCrewCalls });
 mountMakeRoutes(router, {

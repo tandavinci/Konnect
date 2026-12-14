@@ -60,6 +60,8 @@ export function wrapToday(teamId: string, userId: string): { shoot_day_id: strin
   for (const d of open) { d.status = 'shot'; d.wrapped_at = nowIso(); d.updated_at = nowIso(); }
   return { shoot_day_id: open[0].id, shoot_date: today };
 }
+/** True when the team has a shoot day marked shot (by /wrap or by hand). Drives Verified Shoot Raves. */
+export const teamHasShotDay = (teamId: string) => days.some((d) => d.team_id === teamId && d.status === 'shot');
 export const generalChannelId = (teamId: string) => channelsFor(teamId).find((c) => c.kind === 'general')!.id;
 
 export interface MakeCtx {
