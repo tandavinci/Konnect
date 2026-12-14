@@ -580,6 +580,15 @@ export class CrewCallService {
    * Available Today toggle. On writes a one-day 'available' row marked available_today;
    * off removes that marker. Returns the live state (any 'available' row covering today).
    */
+  async getAvailableToday(userId: string) {
+    const r = await query(
+      `SELECT EXISTS (SELECT 1 FROM user_availability WHERE user_id = $1 AND status = 'available'
+         AND available_from <= CURRENT_DATE AND available_to >= CURRENT_DATE) AS available_today`,
+      [userId]
+    );
+    return { available_today: r.rows[0].available_today as boolean };
+  }
+
   async setAvailableToday(userId: string, available: boolean) {
     if (available) {
       await query(`DELETE FROM user_availability WHERE user_id = $1 AND notes = 'available_today'`, [userId]);
@@ -591,12 +600,7 @@ export class CrewCallService {
     } else {
       await query(`DELETE FROM user_availability WHERE user_id = $1 AND notes = 'available_today'`, [userId]);
     }
-    const r = await query(
-      `SELECT EXISTS (SELECT 1 FROM user_availability WHERE user_id = $1 AND status = 'available'
-         AND available_from <= CURRENT_DATE AND available_to >= CURRENT_DATE) AS available_today`,
-      [userId]
-    );
-    return { available_today: r.rows[0].available_today as boolean };
+    return this.getAvailableToday(userId);
   }
 
   /**

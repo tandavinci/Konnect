@@ -123,6 +123,15 @@ router.post('/profile/availability', authenticate, validate(setAvailabilitySchem
 });
 
 /**
+ * GET /api/v1/crew-calls/profile/availability/today
+ * Whether the signed-in user is Available Today (read live from the database).
+ */
+router.get('/profile/availability/today', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    return success(res, await crewCallService.getAvailableToday(req.user!.userId));
+  } catch (err) { next(err); }
+});
+/**
  * PUT /api/v1/crew-calls/profile/availability/today
  * Toggle Available Today. Body: { available: boolean }
  */

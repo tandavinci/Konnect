@@ -76,6 +76,8 @@ describe('Available Today and emergency dispatch', () => {
     expect(rows.rows).toHaveLength(1);
     const off = await authed(notToday.token).put('/crew-calls/profile/availability/today').send({ available: false });
     expect(off.body.data).toEqual({ available_today: false });
+    expect((await authed(notToday.token).get('/crew-calls/profile/availability/today')).body.data).toEqual({ available_today: false });
+    expect((await authed(near10.token).get('/crew-calls/profile/availability/today')).body.data).toEqual({ available_today: true });
     expect((await authed(notToday.token).put('/crew-calls/profile/availability/today').send({ available: 'yes' })).status).toBe(400);
   });
 
