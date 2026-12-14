@@ -149,8 +149,15 @@ async function main() {
       latitude: 19.076,
       longitude: 72.8777,
       radius_km: 30,
+      project_type: 'Commercial',
+      shift_hours: 12,
+      overtime_policy: '1.5x after 12 hours',
+      perks: ['food', 'travel'],
+      production_gear: ['Grip truck'],
+      screening_questions: [{ text: 'Do you own the kit?' }, { text: 'Can you start on 24h notice?' }],
     });
     expectStatus(r, 201, 'create crew call');
+    if (r.body.data.screening_questions?.length !== 2 || r.body.data.shift_hours !== 12) throw new Error('brief fields did not come back');
     return r.body.data.id as string;
   });
 
@@ -161,9 +168,37 @@ async function main() {
     expectStatus(await call('GET', `/crew-calls/${callId}/matches`, applicant.token), 403, 'matches for non-poster');
   });
 
-  const appId = await step('applicant applies', async () => {
+  await step('brief attachment: a PDF uploads and reads back, a fake PDF is refused', async () => {
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+    const send = async (bytes: Buffer, name: string) => {
+      const init = await call('POST', `/crew-calls/${callId}/brief/init`, poster.token, { name, mime: 'application/pdf', bytes: bytes.length });
+      expectStatus(init, 201, 'brief init');
+      const form = new FormData();
+      for (const [k, v] of Object.entries(init.body.data.upload.fields as Record<string, string>)) form.append(k, v);
+      form.append('file', new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }), 'f');
+      const up = await fetch(init.body.data.upload.url, { method: 'POST', body: form });
+      if (up.status >= 300) throw new Error(`brief upload: HTTP ${up.status}`);
+      return call('POST', `/crew-calls/${callId}/brief/complete`, poster.token, { key: init.body.data.key, name, mime: 'application/pdf' });
+    };
+    expectStatus(await send(Buffer.from('plain text, not a pdf'), 'fake.pdf'), 400, 'fake pdf');
+    const ok = await send(pdf, 'lookbook.pdf');
+    expectStatus(ok, 201, 'brief complete');
+    const url = await call('GET', `/crew-calls/${callId}/brief/url`, applicant.token);
+    expectStatus(url, 200, 'brief url');
+    const got = await fetch(url.body.data.url);
+    if (got.status !== 200) throw new Error(`brief not served: HTTP ${got.status}`);
+  });
+  await step('apply is refused until every screening question is answered', async () => {
     const r = await call('POST', `/crew-calls/${callId}/apply`, applicant.token, { day_rate: '10,000 INR' });
+    expectStatus(r, 400, 'apply without answers');
+  });
+  const appId = await step('applicant applies with answers', async () => {
+    const r = await call('POST', `/crew-calls/${callId}/apply`, applicant.token, {
+      day_rate: '10,000 INR',
+      answers: [{ question_id: 'q1', answer: 'Yes' }, { question_id: 'q2', answer: 'Yes' }],
+    });
     expectStatus(r, 201, 'apply');
+    if (r.body.data.answers?.length !== 2) throw new Error('answers were not stored');
     return r.body.data.id as string;
   });
 
