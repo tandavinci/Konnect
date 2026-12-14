@@ -192,6 +192,11 @@ export interface Equipment {
   category: 'camera' | 'lighting' | 'grip' | 'audio' | 'drone' | 'lens' | 'other' | null;
   owns: boolean;
 }
+export interface RaveRow {
+  id: string; giver_id: string; context: string; verified_shoot: boolean; created_at: string;
+  giver_name: string | null; giver_headshot: string | null; giver_craft: string | null;
+}
+
 export interface Availability {
   id: string;
   status: 'available' | 'busy' | 'tentative';
@@ -674,6 +679,15 @@ class ApiClient {
   }
   async setAvailability(data: { available_from: string; available_to: string; status?: Availability['status']; day_rate?: string; notes?: string }) {
     return this.request<Availability>('/crew-calls/profile/availability', { method: 'POST', body: data });
+  }
+  async getAvailableToday() {
+    return this.request<{ available_today: boolean }>('/crew-calls/profile/availability/today');
+  }
+  async setAvailableToday(available: boolean) {
+    return this.request<{ available_today: boolean }>('/crew-calls/profile/availability/today', { method: 'PUT', body: { available } });
+  }
+  async dispatchEmergency(id: string) {
+    return this.request<{ notified: number; radius_km: number }>(`/crew-calls/${id}/dispatch`, { method: 'POST', body: {} });
   }
   async removeAvailability(availabilityId: string) {
     return this.request<{ removed: boolean }>(`/crew-calls/profile/availability/${availabilityId}`, { method: 'DELETE' });

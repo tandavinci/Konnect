@@ -137,6 +137,18 @@ export default function CrewCallDetailPage() {
     }
   }
 
+  async function dispatchEmergency() {
+    setBusyId('dispatch');
+    try {
+      const r = await api.dispatchEmergency(id);
+      toast(r.notified === 0 ? 'No one is Available Today within 25 km right now.' : `Alert sent to ${r.notified} crew within ${r.radius_km} km.`);
+    } catch (err) {
+      toast(errorText(err, "Couldn't send the alert. Try again."));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function cancelCall() {
     setBusyId('cancel');
     try {
@@ -253,6 +265,9 @@ export default function CrewCallDetailPage() {
             <h2 id="applicants-heading">Applicants</h2>
             {open && (
               <div style={{ display: 'flex', gap: '12px' }}>
+                {call.urgency === 'urgent' && call.start_date.slice(0, 10) <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) && (
+                  <button className="btn-primary" data-testid="emergency-dispatch" disabled={busyId === 'dispatch'} onClick={dispatchEmergency}>Emergency dispatch</button>
+                )}
                 <Link href={`/crewcalls/${id}/edit`}><button className="btn-secondary">Edit call</button></Link>
                 <button className="btn-secondary" onClick={() => setConfirmCancel(true)}>Cancel call</button>
               </div>

@@ -13,6 +13,7 @@ import VerifiedBadge from '@/components/VerifiedBadge';
 import ProfileLinks from '@/components/ProfileLinks';
 import ProfileMedia from '@/components/ProfileMedia';
 import ProfilePackages from '@/components/ProfilePackages';
+import ProfileRaves from '@/components/ProfileRaves';
 
 interface Profile {
   id: string;
@@ -197,6 +198,10 @@ export default function UserProfilePage() {
         </p>
       </section>
 
+      <section style={{ marginTop: '28px' }}>
+        <h2 style={{ marginBottom: '8px' }}>Raves</h2>
+        <ProfileRaves userId={userId} key={profile.total_raves} />
+      </section>
       <section style={{ marginTop: '28px' }}>
         <h2 style={{ marginBottom: '8px' }}>Photos and video</h2>
         <ProfileMedia media={profile.media ?? []} />

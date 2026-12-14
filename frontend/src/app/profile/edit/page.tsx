@@ -41,6 +41,7 @@ function ProfileEdit() {
   const [skills, setSkills] = useState<Skill[]>([]);
   const [gear, setGear] = useState<Equipment[]>([]);
   const [avail, setAvail] = useState<Availability[]>([]);
+  const [availableToday, setAvailableToday] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -59,7 +60,8 @@ function ProfileEdit() {
 
   const load = useCallback(async () => {
     try {
-      const [s, g, a] = await Promise.all([api.getSkills(), api.getEquipment(), api.getAvailability()]);
+      const [s, g, a, t] = await Promise.all([api.getSkills(), api.getEquipment(), api.getAvailability(), api.getAvailableToday()]);
+      setAvailableToday(t.available_today);
       setSkills(s || []);
       setGear(g || []);
       setAvail(a || []);
@@ -200,6 +202,30 @@ function ProfileEdit() {
 
           <section aria-labelledby="avail-heading">
             <h2 id="avail-heading" style={legend}>Availability and day rate</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', margin: '12px 0', flexWrap: 'wrap' }}>
+              <div>
+                <p style={{ fontWeight: 500 }}>Available Today</p>
+                <p className="muted" style={{ fontSize: '13px' }}>Urgent calls within 25 km of your live location can alert you. Share your live location on Discover too.</p>
+              </div>
+              <button
+                type="button"
+                className={availableToday ? 'btn-secondary' : 'btn-primary'}
+                aria-pressed={availableToday}
+                data-testid="available-today"
+                onClick={async () => {
+                  setActionError('');
+                  try {
+                    const next = await api.setAvailableToday(!availableToday);
+                    await load();
+                    if (availableToday && next.available_today) setActionError('Another window below still covers today. Remove it to switch off.');
+                  } catch (err) {
+                    setActionError(errorText(err, "Couldn't change Available Today. Try again."));
+                  }
+                }}
+              >
+                {availableToday ? 'Available today. Switch off' : 'Switch on'}
+              </button>
+            </div>
             {avail.length === 0 ? (
               <EmptyState
                 title="No dates marked."
