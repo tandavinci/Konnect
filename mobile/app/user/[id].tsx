@@ -5,6 +5,7 @@ import { api, MediaItem, ProfileLink } from '../../src/lib/api';
 import { ProfileLinks } from '../../src/components/ProfileLinks';
 import { ProfileMedia } from '../../src/components/ProfileMedia';
 import { ProfilePackages } from '../../src/components/ProfilePackages';
+import { ProfileRaves } from '../../src/components/ProfileRaves';
 import { useAuth } from '../../src/context/AuthContext';
 import { Fonts, Spacing, FontSize, BorderRadius } from '../../src/constants/theme';
 import { makeStyles } from '../../src/constants/makeStyles';
@@ -146,6 +147,10 @@ export default function UserProfileScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>ABOUT</Text>
         <Text style={profile.bio ? styles.bioText : styles.muted}>{profile.bio || 'No bio yet.'}</Text>
+      </View>
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>RAVES</Text>
+        <ProfileRaves userId={profile.id} key={profile.total_raves} />
       </View>
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>PHOTOS AND VIDEO</Text>

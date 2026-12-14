@@ -126,6 +126,13 @@ export async function setupNotificationChannel() {
       vibrationPattern: [0, 250, 250, 250],
       lightColor: darkColors.primary,
     });
+    // Emergency dispatch: urgent calls starting within 24 hours.
+    await Notifications.setNotificationChannelAsync('urgent', {
+      name: 'Urgent crew calls',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 500, 250, 500],
+      lightColor: darkColors.primary,
+    });
   }
 }
 

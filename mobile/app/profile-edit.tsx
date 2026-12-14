@@ -34,6 +34,7 @@ export default function ProfileEditScreen() {
   const [skills, setSkills] = useState<Skill[]>([]);
   const [gear, setGear] = useState<Equipment[]>([]);
   const [avail, setAvail] = useState<Availability[]>([]);
+  const [availableToday, setAvailableToday] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -50,7 +51,8 @@ export default function ProfileEditScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [s, g, a] = await Promise.all([api.getSkills(), api.getEquipment(), api.getAvailability()]);
+      const [s, g, a, t] = await Promise.all([api.getSkills(), api.getEquipment(), api.getAvailability(), api.getAvailableToday()]);
+      setAvailableToday(t.available_today);
       setSkills(s || []);
       setGear(g || []);
       setAvail(a || []);
@@ -158,6 +160,21 @@ export default function ProfileEditScreen() {
         <View style={styles.section}>
           <SectionTitle>AVAILABILITY AND DAY RATE</SectionTitle>
           <Text style={styles.help}>Crew calls only reach you if you are marked available for their dates.</Text>
+          <Text style={styles.help}>Available Today lets urgent calls within 25 km of your live location alert you.</Text>
+          <Button
+            title={availableToday ? 'Available today. Switch off' : 'Switch on Available Today'}
+            kind={availableToday ? 'plain' : 'primary'}
+            onPress={async () => {
+              setActionError(null);
+              try {
+                const next = await api.setAvailableToday(!availableToday);
+                await load();
+                if (availableToday && next.available_today) setActionError('Another window below still covers today. Remove it to switch off.');
+              } catch (err) {
+                setActionError(errorText(err));
+              }
+            }}
+          />
           {avail.length === 0 ? (
             <EmptyState
               title="No dates marked"

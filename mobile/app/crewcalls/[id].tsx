@@ -34,6 +34,7 @@ export default function CrewCallDetailScreen() {
   const [apps, setApps] = useState<CrewCallApplication[] | null>(null);
   const [appsError, setAppsError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [dispatchNote, setDispatchNote] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => { loadCall(); }, [id]);
@@ -86,6 +87,19 @@ export default function CrewCallDetailScreen() {
     try {
       const team: any = await api.createTeamFromCrewCall(id!, call?.title);
       router.push(`/teams/${team.id}`);
+    } catch (err) {
+      setActionError(errorText(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function dispatchEmergency() {
+    setActionError(null);
+    setBusyId('dispatch');
+    try {
+      const r = await api.dispatchEmergency(id!);
+      setDispatchNote(r.notified === 0 ? 'No one is Available Today within 25 km right now.' : `Alert sent to ${r.notified} crew within ${r.radius_km} km.`);
     } catch (err) {
       setActionError(errorText(err));
     } finally {
@@ -211,6 +225,7 @@ export default function CrewCallDetailScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>APPLICANTS</Text>
           {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
+        {dispatchNote ? <Text style={styles.appliedText}>{dispatchNote}</Text> : null}
           {appsError ? (
             <ErrorState message={appsError} onRetry={loadApps} />
           ) : apps === null ? (
@@ -251,6 +266,11 @@ export default function CrewCallDetailScreen() {
           {apps && apps.some((a) => a.status === 'accepted') && call.status === 'OPEN' && (
             <View style={{ marginTop: Spacing.lg }}>
               <Button title="Form team from accepted crew" onPress={formTeam} busy={busyId === 'team'} />
+            </View>
+          )}
+          {call.status === 'OPEN' && call.urgency === 'urgent' && String(call.start_date).slice(0, 10) <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) && (
+            <View style={{ marginTop: Spacing.lg }}>
+              <Button title="Emergency dispatch" onPress={dispatchEmergency} busy={busyId === 'dispatch'} />
             </View>
           )}
           {call.status === 'OPEN' && (
