@@ -433,6 +433,21 @@ async function main() {
     expectStatus(await send(applicant.token, 'camera-and-lighting', '/gear a 4x4 floppy'), 201, 'gear alert');
     expectStatus(await send(poster.token, 'general', '/wrap'), 201, 'wrap');
   });
+  await step('packages: publish a tier, filter nearby by tier and rate, invite', async () => {
+    const pkg = await call('POST', '/packages', applicant.token, { title: 'Crew + core kit', tier_type: 'crew_core_kit', day_rate: 30000, shift_hours: 12, gear_included: ['Sony FX6'] });
+    expectStatus(pkg, 201, 'create package');
+    expectStatus(await call('POST', '/packages', applicant.token, { title: 'Again', tier_type: 'crew_core_kit', day_rate: 1 }), 409, 'duplicate tier');
+    expectStatus(await call('PUT', '/location/live', applicant.token, { latitude: 19.0760, longitude: 72.8777 }), 200, 'live location');
+    const near = '/location/nearby?latitude=19.076&longitude=72.8777&radius_km=25';
+    const hit = await call('GET', `${near}&package_tier=crew_core_kit&max_day_rate=40000`, poster.token);
+    expectStatus(hit, 200, 'nearby with package filter');
+    if (!(hit.body.data.data as { id: string }[]).some((u) => u.id === applicant.id)) throw new Error('packaged crew missing from nearby');
+    const miss = await call('GET', `${near}&package_tier=full_turnkey`, poster.token);
+    if ((miss.body.data.data as { id: string }[]).some((u) => u.id === applicant.id)) throw new Error('tier filter did not exclude');
+    expectStatus(await call('GET', `${near}&package_tier=nope`, poster.token), 400, 'bad tier');
+    expectStatus(await call('POST', `/packages/${pkg.body.data.id}/invite`, poster.token, { message: 'Two days' }), 201, 'invite');
+    expectStatus(await call('DELETE', `/packages/${pkg.body.data.id}`, applicant.token), 200, 'delete package');
+  });
   console.log(`\nSmoke test passed (${stepNo} steps).`);
 }
 

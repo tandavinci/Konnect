@@ -11,6 +11,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { config } from '../config';
 import { validate } from '../middleware/validate';
+import { nearbyQuerySchema } from '../validators/location.validators';
 import { createJobSchema } from '../validators/job.validators';
 import { parsePagination, paginatedResponse } from '../utils/pagination';
 import {
@@ -1366,7 +1367,6 @@ router.delete('/teams/:teamId/members/:userId', (req: Request, res: Response) =>
 
 import { mountSocialRoutes } from './social';
 import { mountPackageRoutes, matchesPackageFilter, packageSummaries } from './packages';
-import { nearbyQuerySchema } from '../validators/location.validators';
 import { demoMediaFor, mountMediaRoutes, seedDemoMedia } from './media';
 import { channelsFor, generalChannelId, mountMakeRoutes, wrapToday } from './make';
 mountMediaRoutes(router, { requireUser });
