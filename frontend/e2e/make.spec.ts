@@ -12,8 +12,8 @@ test.describe('Make as the team owner', () => {
     await page.goto('/make');
     await page.getByRole('link', { name: new RegExp(team.name) }).click();
     await expect(page.getByRole('heading', { name: team.name, level: 1 })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Channels' }).getByRole('button', { name: /# general/ })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Channels' }).getByRole('button', { name: /# announcements/ })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Channels' }).getByRole('button', { name: /# general(?!-)/ })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Channels' }).getByRole('button', { name: /# general-announcements/ })).toBeVisible();
     const text = `Lens list is up ${Date.now()}`;
     await page.getByLabel('Message to #general').fill(text);
     await page.getByRole('button', { name: 'Send' }).click();
@@ -98,3 +98,4 @@ test.describe('Make as a member', () => {
     await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
   });
 });
+

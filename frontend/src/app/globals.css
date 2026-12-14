@@ -872,6 +872,11 @@ progress { accent-color: var(--navy); height: 8px; }
 .make-tab { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 0; color: var(--text-muted); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .make-tab:hover { color: var(--text); }
 .make-tab[aria-selected='true'] { color: var(--text); border-bottom-color: var(--primary); }
+.set-card, .set-pinned { border-left: 3px solid var(--primary); padding: 8px 0 8px 14px; margin: 12px 0; }
+.set-pinned { border-bottom: 1px solid var(--border); margin-top: 0; }
+.set-card-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text); }
+.set-card-main { font-size: 18px; font-weight: 700; margin: 2px 0 6px; }
+.set-card-main span { font-size: 14px; font-weight: 400; margin-left: 6px; }
 .make-layout { display: grid; grid-template-columns: minmax(180px, 220px) 1fr; gap: 32px; }
 .make-channel { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 10px 0; color: var(--text); cursor: pointer; }
 .make-channel[aria-current='true'] { font-weight: 700; }

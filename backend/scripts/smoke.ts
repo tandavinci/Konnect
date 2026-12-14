@@ -413,6 +413,26 @@ async function main() {
     if (viaLink.status !== 200 || !(await viaLink.text()).includes('BEGIN:VCALENDAR')) throw new Error('signed .ics link did not work');
   });
 
+  await step('workspaces: six channels, read-only announcements, /callsheet card, ack, /gear and /wrap', async () => {
+    const base = `/make/teams/${teamId}`;
+    const list = await call('GET', `${base}/channels`, applicant.token);
+    expectStatus(list, 200, 'channels');
+    const bySlug = Object.fromEntries((list.body.data as { id: string; slug: string }[]).map((c) => [c.slug, c.id]));
+    if (Object.keys(bySlug).length !== 6) throw new Error(`expected 6 channels, got ${Object.keys(bySlug).length}`);
+    const send = (token: string, slug: string, text: string) =>
+      call('POST', `/teams/${teamId}/messages`, token, { message_text: text, channel_id: bySlug[slug] });
+    expectStatus(await send(applicant.token, 'announcements', 'hello?'), 403, 'crew in read-only channel');
+    const card = await send(poster.token, 'call-sheets-and-locations', '/callsheet 06:30 Film City Gate 2 @19.1663,72.8526');
+    expectStatus(card, 201, 'callsheet card');
+    expectStatus(await send(applicant.token, 'call-sheets-and-locations', '/callsheet 07:00 Elsewhere'), 403, 'crew /callsheet');
+    const ack = await call('POST', `/teams/${teamId}/messages/${card.body.data.id}/ack`, applicant.token);
+    expectStatus(ack, 200, 'ack');
+    expectStatus(await call('POST', `/teams/${teamId}/messages/${card.body.data.id}/ack`, applicant.token), 200, 'ack again');
+    const outsider = await register('wsoutsider');
+    expectStatus(await call('POST', `/teams/${teamId}/messages/${card.body.data.id}/ack`, outsider.token), 403, 'non-member ack');
+    expectStatus(await send(applicant.token, 'camera-and-lighting', '/gear a 4x4 floppy'), 201, 'gear alert');
+    expectStatus(await send(poster.token, 'general', '/wrap'), 201, 'wrap');
+  });
   console.log(`\nSmoke test passed (${stepNo} steps).`);
 }
 
